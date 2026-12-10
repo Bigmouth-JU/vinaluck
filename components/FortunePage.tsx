@@ -25,7 +25,7 @@ const FortunePage: React.FC<FortunePageProps> = ({ onZodiacSelect, t }) => {
                         <div className={`w-24 h-24 rounded-full ${animal.id === 'monkey' ? 'bg-yellow-50 border-yellow-100' : 'bg-red-50 border-red-100'} border-2 flex items-center justify-center overflow-hidden group-hover:scale-105 transition-transform bg-gradient-to-br from-white to-gray-50 p-0`}>
                             {animal.image ? (
                                 <img 
-                                    alt={animal.name} 
+                                    alt="" 
                                     className="w-full h-full object-cover" 
                                     src={animal.image} 
                                     onError={(e) => {

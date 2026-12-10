@@ -1,20 +1,32 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# VinaLuck
 
-# Run and deploy your AI Studio app
+Latest Vietlott results (Power 6/55, Mega 6/45, Lotto 5/35), a calculated Four Pillars (Bát Tự) chart, a daily reading from the day pillar, and a folk dream book. Vietnamese, English and Korean.
 
-This contains everything you need to run your app locally.
+Not affiliated with Vietlott. Readings are for reference and entertainment; lottery draws are random.
 
-View your app in AI Studio: https://ai.studio/apps/drive/1DSyCvcW0SbbNr9DO6o_UNhLKzh7ccqk-
+## Run
 
-## Run Locally
+```
+npm install
+cp .env.example .env.local   # optional: add ANTHROPIC_API_KEY (or GEMINI_API_KEY) for AI prose
+npm run dev                  # http://localhost:3000 (serves /api too)
+npm run build
+```
 
-**Prerequisites:**  Node.js
+Without a key everything still works: charts and readings are calculated locally.
 
+## Layout
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+| Path | What |
+|---|---|
+| `00_기획/` | Plans and source notes (read first) |
+| `api/` | Serverless endpoints: `/api/lotto`, `/api/ai` |
+| `server/` | Endpoint logic (lottery fetch, AI prompt). The API key is read only here. |
+| `utils/astro.ts`, `utils/bazi.ts` | Calendar, solar terms, Four Pillars engine |
+| `utils/sajuReport.ts` | Chart to text |
+| `knowledge/` | Interpretation rules and dream book as data |
+| `components/` | UI |
+
+## Secrets
+
+Never put keys in `VITE_*` variables or commit `.env*` files. Set `ANTHROPIC_API_KEY` (Claude, preferred) or `GEMINI_API_KEY` (fallback) in the host's environment settings. See `.env.example` for the model options.

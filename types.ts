@@ -46,6 +46,11 @@ export interface DreamInterpretation {
     imageUrl?: string; // Kept as imageUrl for Dreams
     icon?: string; // For abstract type (Material Symbol name)
     omen: 'Good' | 'Bad';
+    omenLevel?: 'good' | 'mixed' | 'caution';
+    /** One-sentence reading shown at the top of the result. */
+    summary?: string;
+    /** False when the dream is not in the dream book. */
+    known?: boolean;
     description: string;
     luckyNumbers: string;
     direction: string;

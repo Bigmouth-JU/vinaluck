@@ -1,18 +1,22 @@
+// Lottery results for the UI.
+// 1st choice: our own /api/lotto (official Vietlott pages + open dataset, see server/lotto.ts).
+// 2nd choice: the open dataset straight from GitHub (numbers only), so a static deployment still shows real draws.
+// Last resort: the most recent result saved in this browser.
 
-// --- LOTTO DATA SERVICE ---
-// Edit this file to manually update results globally.
+export type GameId = 'power' | 'mega' | 'lotto';
 
 export interface LottoResult {
-    id: 'power' | 'mega' | 'lotto';
+    id: GameId;
     name: string;
     drawId: string;
-    drawDate: string; // e.g., "21/01/2026"
-    jackpot: string; // Full numeric string, e.g. "29.100.546.500 VNĐ"
+    /** dd/mm/yyyy */
+    drawDate: string;
+    /** Formatted amount, or an empty string when the jackpot is unknown. */
+    jackpot: string;
+    jackpotValue: number | null;
     winningNumbers: string[];
     bonusNumber?: string | null;
-    nextDrawTime: string; // ISO String for countdown
-    
-    // UI Theme Config
+    source: 'official' | 'dataset' | 'saved';
     theme: {
         bg: string;
         text: string;
@@ -21,174 +25,138 @@ export interface LottoResult {
         iconBg: string;
         badgeBg: string;
         borderColor: string;
-    }
+    };
 }
 
-// Helper: Get strictly VN Time
-const getVNTime = (): Date => {
-    const now = new Date();
-    const vnTimeStr = now.toLocaleString("en-US", { timeZone: "Asia/Ho_Chi_Minh" });
-    return new Date(vnTimeStr);
+const GAME_META: Record<GameId, { name: string; dataset: string; main: number; theme: LottoResult['theme'] }> = {
+    power: {
+        name: 'Power 6/55', dataset: 'power655', main: 6,
+        theme: {
+            bg: 'bg-[linear-gradient(135deg,#F7C51D_0%,#F9D423_100%)]', borderColor: 'border-yellow-400', text: 'text-red-900',
+            subText: 'text-red-800/80', jackpotColor: 'text-red-950', iconBg: 'bg-red-900/5 border-red-900/10', badgeBg: 'bg-red-900/10 border-red-900/10',
+        },
+    },
+    mega: {
+        name: 'Mega 6/45', dataset: 'power645', main: 6,
+        theme: {
+            bg: 'bg-[#ED1C24]', borderColor: 'border-red-500', text: 'text-white',
+            subText: 'text-white/80', jackpotColor: 'text-[#F9D423]', iconBg: 'bg-white/20 border-white/20', badgeBg: 'bg-black/20 border-white/10',
+        },
+    },
+    lotto: {
+        name: 'Lotto 5/35', dataset: 'power535', main: 5,
+        theme: {
+            bg: 'bg-[#00A651]', borderColor: 'border-green-500', text: 'text-white',
+            subText: 'text-white/80', jackpotColor: 'text-[#F9D423]', iconBg: 'bg-white/20 border-white/20', badgeBg: 'bg-black/20 border-white/10',
+        },
+    },
 };
+const ORDER: GameId[] = ['power', 'mega', 'lotto'];
+const STORE_KEY = 'vina_lotto_cache_v2';
+const two = (n: number | string) => String(n).padStart(2, '0');
 
-// --- ADMIN HOOK: MANUAL DATA STORE ---
-// We calculate these based on current execution time but technically should be static if we want perfect manual control.
-// For now, we simulate upcoming dates.
-const NOW_VN = getVNTime();
-const NEXT_DRAW_POWER = new Date(NOW_VN.getTime() + 1000 * 60 * 60 * 5); // 5 hours from now
-const NEXT_DRAW_MEGA = new Date(NOW_VN.getTime() + 1000 * 60 * 60 * 28); // 28 hours from now
+export const formatVnd = (value: number | null): string =>
+    value === null || !Number.isFinite(value) ? '' : `${value.toLocaleString('de-DE')} VNĐ`;
 
-export const MANUAL_DATA_STORE: LottoResult[] = [
-    {
-        id: 'mega',
-        name: "Mega 6/45",
-        drawId: "#01461",
-        drawDate: "21/01/2026",
-        jackpot: "29.100.546.500 VNĐ",
-        winningNumbers: ['02', '15', '22', '38', '41', '45'],
-        bonusNumber: null,
-        nextDrawTime: NEXT_DRAW_MEGA.toISOString(),
-        theme: {
-            bg: "bg-[#ED1C24]",
-            borderColor: "border-red-500",
-            text: "text-white",
-            subText: "text-white/80",
-            jackpotColor: "text-[#F9D423]",
-            iconBg: "bg-white/20 border-white/20",
-            badgeBg: "bg-black/20 border-white/10"
-        }
-    },
-    {
-        id: 'power',
-        name: "Power 6/55",
-        drawId: "#01297",
-        drawDate: "20/01/2026",
-        jackpot: "30.000.000.000 VNĐ",
-        winningNumbers: ['08', '19', '24', '31', '42', '51'],
-        bonusNumber: '09',
-        nextDrawTime: NEXT_DRAW_POWER.toISOString(),
-        theme: {
-            bg: "bg-[linear-gradient(135deg,#F7C51D_0%,#F9D423_100%)]",
-            borderColor: "border-yellow-400",
-            text: "text-red-900",
-            subText: "text-red-800/80",
-            jackpotColor: "text-red-950",
-            iconBg: "bg-red-900/5 border-red-900/10",
-            badgeBg: "bg-red-900/10 border-red-900/10"
-        }
-    },
-    {
-        id: 'lotto',
-        name: "Lotto 5/35",
-        drawId: "#00415",
-        drawDate: "22/01/2026",
-        jackpot: "7.492.597.500 VNĐ",
-        winningNumbers: ['05', '12', '28', '33', '41'],
-        bonusNumber: '44',
-        nextDrawTime: new Date().toISOString(), 
-        theme: {
-            bg: "bg-[#00A651]",
-            borderColor: "border-green-500",
-            text: "text-white",
-            subText: "text-white/80",
-            jackpotColor: "text-[#F9D423]",
-            iconBg: "bg-white/20 border-white/20",
-            badgeBg: "bg-black/20 border-white/10"
-        }
-    }
-];
+interface RawDraw { id: GameId; drawId: string; drawDate: string; numbers: string[]; bonus: string | null; jackpot: number | null; source: 'official' | 'dataset'; }
 
-const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQD9lMMO5laDEfZcq4Bhk82Uc4G9rTCCEoMUyCDBSnNFYglaxbEFMY6szLOzfpl3hpsKMLbqN9tCy2s/pub?output=csv';
+const toResult = (d: RawDraw): LottoResult => ({
+    id: d.id,
+    name: GAME_META[d.id].name,
+    drawId: `#${d.drawId}`,
+    drawDate: d.drawDate,
+    jackpot: formatVnd(d.jackpot),
+    jackpotValue: d.jackpot,
+    winningNumbers: d.numbers,
+    bonusNumber: d.bonus,
+    source: d.source,
+    theme: GAME_META[d.id].theme,
+});
+
+async function fromApi(): Promise<LottoResult[]> {
+    const res = await fetch('/api/lotto');
+    if (!res.ok) throw new Error(`api ${res.status}`);
+    const json = await res.json();
+    if (!Array.isArray(json.results) || json.results.length === 0) throw new Error('api empty');
+    return (json.results as RawDraw[]).filter(r => GAME_META[r.id]).map(toResult);
+}
+
+async function fromDataset(id: GameId): Promise<LottoResult> {
+    const meta = GAME_META[id];
+    const res = await fetch(`https://raw.githubusercontent.com/vietvudanh/vietlott-data/main/data/${meta.dataset}.jsonl`);
+    if (!res.ok) throw new Error(`dataset ${res.status}`);
+    const lines = (await res.text()).trim().split('\n');
+    const last = JSON.parse(lines[lines.length - 1]) as { date: string; id: string; result: number[] };
+    const [y, m, d] = last.date.split('-');
+    return toResult({
+        id, drawId: last.id, drawDate: `${d}/${m}/${y}`,
+        numbers: last.result.slice(0, meta.main).map(two),
+        bonus: last.result.length > meta.main ? two(last.result[meta.main]) : null,
+        jackpot: null, source: 'dataset',
+    });
+}
+
+const sortGames = (list: LottoResult[]) => [...list].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 
 export const LottoService = {
-    getAllResults: async (): Promise<LottoResult[]> => {
-        return LottoService.fetchLiveLotteryData();
-    },
-
-    fetchLiveLotteryData: async (): Promise<LottoResult[]> => {
+    /** Results saved from the last successful load, shown instantly while fresh data loads. */
+    getSaved: (): LottoResult[] => {
         try {
-            const response = await fetch(CSV_URL);
-            if (!response.ok) throw new Error('Network response was not ok');
-            
-            const text = await response.text();
-            // Parse CSV: Split by lines, then by comma. Expecting: TYPE, DATE, NUMBERS, JACKPOT
-            const rows = text.split('\n').map(row => row.split(',').map(c => c.trim()));
-
-            const liveData: LottoResult[] = [];
-            const processedTypes = new Set<string>();
-
-            rows.forEach(row => {
-                // Ensure we have at least 4 columns
-                if (row.length < 4) return;
-
-                const [typeRaw, dateRaw, numbersRaw, jackpotRaw] = row;
-                
-                // Determine ID based on Type string
-                let id: 'power' | 'mega' | 'lotto' | null = null;
-                const typeUpper = typeRaw.toUpperCase();
-                
-                if (typeUpper.includes('POWER')) id = 'power';
-                else if (typeUpper.includes('MEGA')) id = 'mega';
-                else if (typeUpper.includes('LOTTO')) id = 'lotto';
-
-                if (!id) return; // Skip unknown types or header
-
-                // Find the base template to keep theme/config consistent
-                const template = MANUAL_DATA_STORE.find(item => item.id === id);
-                if (!template) return;
-
-                // Parse Numbers: Handle "05 12 23 | 09" (Main | Bonus) or "05 12 23" (Main only)
-                let winningNumbers: string[] = [];
-                let bonusNumber: string | null = null;
-
-                // Remove extra quotes if CSV adds them
-                const cleanNumbers = numbersRaw.replace(/['"]/g, '');
-
-                if (cleanNumbers.includes('|')) {
-                    const parts = cleanNumbers.split('|');
-                    winningNumbers = parts[0].trim().split(/\s+/).filter(n => n.length > 0);
-                    bonusNumber = parts[1].trim();
-                } else {
-                    winningNumbers = cleanNumbers.trim().split(/\s+/).filter(n => n.length > 0);
-                }
-
-                liveData.push({
-                    ...template,
-                    drawDate: dateRaw,
-                    winningNumbers,
-                    bonusNumber,
-                    jackpot: jackpotRaw.replace(/['"]/g, ''), // Ensure no CSV artifacts
-                });
-                
-                processedTypes.add(id);
-            });
-
-            // If CSV is missing any game type, fallback to manual data for that specific game
-            MANUAL_DATA_STORE.forEach(manualItem => {
-                if (!processedTypes.has(manualItem.id)) {
-                    liveData.push(manualItem);
-                }
-            });
-
-            return liveData;
-
-        } catch (error) {
-            console.error("Failed to fetch live lottery data, using fallback.", error);
-            return MANUAL_DATA_STORE;
+            const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? '[]') as LottoResult[];
+            return Array.isArray(saved) ? saved.filter(r => GAME_META[r.id]).map(r => ({ ...r, theme: GAME_META[r.id].theme, source: 'saved' as const })) : [];
+        } catch {
+            return [];
         }
     },
 
-    calculateTimeLeft: (targetDateStr: string, drawingLabel: string = "DRAWING..."): string => {
-        const target = new Date(targetDateStr).getTime();
-        const now = getVNTime().getTime();
-        const diff = target - now;
-
-        if (diff <= 0) return drawingLabel;
-
-        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-
-        return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-    }
+    getAllResults: async (): Promise<LottoResult[]> => {
+        let results: LottoResult[] = [];
+        try {
+            results = await fromApi();
+        } catch {
+            const settled = await Promise.allSettled(ORDER.map(fromDataset));
+            results = settled.filter((s): s is PromiseFulfilledResult<LottoResult> => s.status === 'fulfilled').map(s => s.value);
+        }
+        if (results.length === 0) return LottoService.getSaved();
+        results = sortGames(results);
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(results)); } catch { /* storage full or blocked */ }
+        return results;
+    },
 };
+
+// ---- Draw schedule (official Vietlott times, Vietnam time UTC+7) ----
+
+const SCHEDULES: Record<GameId, { days: number[]; times: number[]; durationMin: number }> = {
+    mega: { days: [0, 3, 5], times: [18 * 60], durationMin: 30 },
+    power: { days: [2, 4, 6], times: [18 * 60], durationMin: 30 },
+    lotto: { days: [0, 1, 2, 3, 4, 5, 6], times: [13 * 60, 21 * 60], durationMin: 10 },
+};
+const VN_OFFSET_MS = 7 * 3600_000;
+
+/** Start of the next (or currently running) draw as a real instant, whatever the viewer's timezone. */
+export function nextDraw(id: GameId, now: Date = new Date()): { start: Date; end: Date } {
+    const cfg = SCHEDULES[id];
+    const vn = new Date(now.getTime() + VN_OFFSET_MS);
+    const dayStartUtc = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate());
+    for (let i = 0; i < 8; i++) {
+        const dayMs = dayStartUtc + i * 86400_000;
+        if (!cfg.days.includes(new Date(dayMs).getUTCDay())) continue;
+        for (const minutes of cfg.times) {
+            const start = new Date(dayMs + minutes * 60_000 - VN_OFFSET_MS);
+            const end = new Date(start.getTime() + cfg.durationMin * 60_000);
+            if (now < end) return { start, end };
+        }
+    }
+    return { start: now, end: now };
+}
+
+export function formatCountdown(target: Date, now: Date, drawingLabel: string): string {
+    const diff = target.getTime() - now.getTime();
+    if (diff <= 0) return drawingLabel;
+    const days = Math.floor(diff / 86400_000);
+    const hours = Math.floor((diff % 86400_000) / 3600_000);
+    const minutes = Math.floor((diff % 3600_000) / 60_000);
+    const seconds = Math.floor((diff % 60_000) / 1000);
+    if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+    return `${two(hours)}:${two(minutes)}:${two(seconds)}`;
+}

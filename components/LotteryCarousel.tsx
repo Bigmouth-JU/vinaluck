@@ -96,14 +96,14 @@ const LotteryCarousel: React.FC<LotteryCarouselProps> = ({ t }) => {
                             {/* Header */}
                             <div className="flex justify-between items-center z-10">
                                 <div className="flex items-center gap-2">
-                                    <div className={`w-5 h-5 rounded-full ${item.bgBadge} flex items-center justify-center text-white text-[9px] font-bold shadow-md`}>
+                                    <div className={`w-5 h-5 rounded-full ${item.bgBadge} flex items-center justify-center text-white text-[11px] font-bold shadow-md`}>
                                         {item.id === 'lotto' || item.id === 'clone' ? 'L' : item.id === 'mega' ? 'M' : 'P'}
                                     </div>
                                     <span className={`text-xs font-black font-heading ${item.themeColor} uppercase tracking-wide`}>
                                         {item.name}
                                     </span>
                                 </div>
-                                <span className="text-[9px] text-gray-400 font-medium tracking-wide">
+                                <span className="text-[11px] text-gray-400 font-medium tracking-wide">
                                     {item.drawId} • {item.date}
                                 </span>
                             </div>

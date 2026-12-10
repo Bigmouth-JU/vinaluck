@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Bot, QrCode, Info } from 'lucide-react';
+import { Bot, Info } from 'lucide-react';
 import Header from './components/Header';
 import HomePage from './components/HomePage';
 import FortunePage from './components/FortunePage';
@@ -10,7 +10,6 @@ import AiModal from './components/AiModal';
 import DailyFortuneModal from './components/DailyFortuneModal';
 import DreamResultModal from './components/DreamResultModal';
 import FateCardModal, { FateInputData } from './components/FateCardModal';
-import LottoResultPage from './pages/LottoResultPage';
 import { IMAGES, FORTUNE_DATA } from './constants';
 import { ZodiacFortune, DreamInterpretation } from './types';
 import { VinaLuckEngine } from './utils/VinaLuckEngine';
@@ -26,7 +25,7 @@ export interface SavedTicket {
 
 // Toast Component
 const Toast = ({ message, show }: { message: string; show: boolean }) => (
-  <div className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-[100] transition-all duration-300 pointer-events-none ${show ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+  <div role="status" aria-live="polite" className={`fixed bottom-28 left-1/2 -translate-x-1/2 z-[100] transition-all duration-300 pointer-events-none ${show ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
     <div className="bg-gray-900/95 backdrop-blur-md text-white px-5 py-2.5 rounded-full shadow-2xl flex items-center gap-2.5 ring-1 ring-white/10">
       <Info size={18} className="text-primary" />
       <span className="text-xs font-bold tracking-wide">{message}</span>
@@ -87,7 +86,7 @@ const AppContent: React.FC = () => {
       setSavedTickets(updatedList);
       localStorage.setItem('vina_saved_tickets', JSON.stringify(updatedList));
 
-      setToastMsg(language === 'vn' ? "Đã lưu vé thành công!" : "Ticket saved successfully!");
+      setToastMsg(t.toast.saved);
       setShowToast(true);
       setTimeout(() => setShowToast(false), 3000);
   };
@@ -95,7 +94,7 @@ const AppContent: React.FC = () => {
   const handleResetHistory = () => {
       setSavedTickets([]);
       localStorage.removeItem('vina_saved_tickets');
-      setToastMsg(language === 'vn' ? "Đã xóa lịch sử!" : "History cleared!");
+      setToastMsg(t.toast.cleared);
       setShowToast(true);
       setTimeout(() => setShowToast(false), 3000);
   };
@@ -122,15 +121,6 @@ const AppContent: React.FC = () => {
 
   const handleOpenAiPick = () => {
       setCurrentView('AI_SNIPER');
-  };
-
-  const handleShopeeClick = () => {
-      const msg = language === 'vn' ? "Tính năng đang phát triển..."
-                : language === 'kr' ? "서비스 준비 중입니다."
-                : "Feature coming soon...";
-      setToastMsg(msg);
-      setShowToast(true);
-      setTimeout(() => setShowToast(false), 3000);
   };
 
   const handleShowFateInput = (data: FateInputData) => {
@@ -168,7 +158,6 @@ const AppContent: React.FC = () => {
               return (
                   <HomePage 
                       onZodiacSelect={handleZodiacSelect} 
-                      onShopeeClick={handleShopeeClick} 
                       savedCount={savedTickets.length} 
                       savedTickets={savedTickets}
                       onNavigateToHistory={handleNavigateToHistory}
@@ -218,16 +207,27 @@ const AppContent: React.FC = () => {
             <Bot size={64} />
           </div>
           <div className="space-y-2">
-            <h1 className="text-7xl font-black font-heading text-primary tracking-tighter leading-tight">VinaLuck AI</h1>
-            <p className="text-2xl text-text-sub/80 font-medium tracking-wide">AI-Powered Fortune in Vietnam</p>
+            <h1 className="text-6xl font-black font-heading text-primary tracking-tight leading-tight">VinaLuck</h1>
+            <p className="text-xl text-text-sub/80 font-medium">Vietlott · Bát Tự · Sổ Mơ</p>
           </div>
-          <div className="mt-8 p-6 bg-white rounded-3xl shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1)] border border-orange-100 transform transition hover:scale-105 duration-300">
-            <img alt="Scan QR Code" className="w-48 h-48 mix-blend-multiply opacity-90 object-cover rounded-lg" src={IMAGES.QR_CODE} />
-            <div className="mt-4 flex items-center justify-center gap-2 text-primary font-bold font-heading uppercase text-xs tracking-widest">
-              <QrCode size={18} />
-              <span>Scan to Download</span>
-            </div>
-          </div>
+          <ul className="mt-6 w-full max-w-sm text-left space-y-3">
+            {(language === 'vn'
+              ? ['Kết quả Vietlott mới nhất: Power 6/55, Mega 6/45, Lotto 5/35', 'Lá số Bát Tự tính theo tiết khí và âm lịch Việt Nam', 'Tử vi hằng ngày theo can chi của ngày', 'Sổ Mơ dân gian và con số tham khảo']
+              : language === 'kr'
+                ? ['최신 Vietlott 결과: Power 6/55, Mega 6/45, Lotto 5/35', '절기와 베트남 음력으로 계산하는 사주팔자', '오늘의 일진으로 보는 띠별 운세', '베트남 민간 해몽(Sổ Mơ)과 참고 숫자']
+                : ['Latest Vietlott results: Power 6/55, Mega 6/45, Lotto 5/35', 'Four Pillars chart from solar terms and the Vietnamese lunar calendar', 'Daily reading from the day pillar', 'Folk dream book (Sổ Mơ) with reference numbers']
+            ).map(line => (
+              <li key={line} className="flex items-start gap-3 bg-white rounded-2xl border border-orange-100 px-4 py-3 text-sm font-medium text-text-main">
+                <span className="mt-1.5 w-2 h-2 rounded-full bg-primary shrink-0" />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-text-sub/80 max-w-sm leading-relaxed">
+            {language === 'vn' ? 'Nội dung tử vi, giải mộng chỉ để tham khảo và giải trí. Xổ số là ngẫu nhiên. Chơi có trách nhiệm, đủ 18 tuổi.'
+              : language === 'kr' ? '운세와 해몽은 참고와 재미를 위한 것입니다. 복권 추첨은 무작위입니다. 만 18세 이상, 책임 있게 즐기세요.'
+              : 'Readings are for reference and entertainment. Lottery draws are random. Play responsibly, 18+.'}
+          </p>
         </div>
       </div>
 
@@ -236,12 +236,13 @@ const AppContent: React.FC = () => {
         <div className="relative flex flex-col h-[100dvh] w-full max-w-md mx-auto bg-gray-50 overflow-hidden lg:h-[850px] lg:rounded-3xl lg:shadow-2xl lg:ring-1 lg:ring-black/5">
           
           {/* Main Content Wrapper - Controls Visibility of Main Views */}
-          <div className={`absolute inset-0 flex flex-col transition-transform duration-300 ${currentView !== 'MAIN' ? '-translate-x-1/4 opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'}`}>
+          <div inert={currentView !== 'MAIN' || isFateModalOpen} className={`absolute inset-0 flex flex-col transition-transform duration-300 ${currentView !== 'MAIN' ? '-translate-x-1/4 opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'}`}>
               
               <Header 
                 {...getHeaderProps()} 
                 currentLang={language} 
                 onLangChange={setLanguage}
+                langLabels={{ kr: t.common.langKr, vn: t.common.langVn, en: t.common.langEn }}
               />
 
               {/* Scrollable Content Area: Flex-1 fills space, PB-32 protects bottom content */}
@@ -283,7 +284,6 @@ const AppContent: React.FC = () => {
                     birthYear={userBirthYear}
                     t={t}
                     lang={language}
-                    onShopeeClick={handleShopeeClick}
                   />
              </div>
           )}
@@ -298,7 +298,6 @@ const AppContent: React.FC = () => {
                     userZodiacId={userZodiacId}
                     t={t}
                     lang={language}
-                    onShopeeClick={handleShopeeClick}
                     inputEmotion={dreamEmotion}
                   />
              </div>

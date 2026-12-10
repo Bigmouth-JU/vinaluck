@@ -3,9 +3,10 @@ import { ZodiacFortune } from '../types';
 import LottoRecommendation from './LottoRecommendation';
 import { Language } from './Header';
 import { VinaLuckEngine } from '../utils/VinaLuckEngine';
-import { GeminiFortuneService, GeminiFortuneResponse } from '../services/geminiFortune';
+import { AiService, AiFortune } from '../services/ai';
 import { Loader2, Sparkles, X, ChevronDown, Calendar, Wallet, Heart, Activity, ArrowLeft, Clock, Palette } from 'lucide-react';
 import { GlobalTranslation } from '../contexts/LanguageContext';
+import { useDialog } from '../utils/useDialog';
 
 interface DailyFortuneModalProps {
     isOpen: boolean;
@@ -14,25 +15,29 @@ interface DailyFortuneModalProps {
     birthYear?: number;
     t: GlobalTranslation;
     lang: Language;
-    onShopeeClick: () => void;
 }
 
-const YEARS = Array.from({ length: 2026 - 1940 + 1 }, (_, i) => 2026 - i);
+const THIS_YEAR = new Date().getFullYear();
+const YEARS = Array.from({ length: THIS_YEAR - 1940 + 1 }, (_, i) => THIS_YEAR - i);
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
-const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, data, birthYear, t, lang, onShopeeClick }) => {
+const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, data, birthYear, t, lang }) => {
     const [isAnalyzed, setIsAnalyzed] = useState(false);
     const [showSheet, setShowSheet] = useState(false);
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [deepInput, setDeepInput] = useState({ year: '1996', month: '1', day: '1', hour: '9' });
-    const [aiResult, setAiResult] = useState<GeminiFortuneResponse | null>(null);
+    const [aiResult, setAiResult] = useState<AiFortune | null>(null);
 
     // Trigger to force lottery reset/refresh
     const [resetKey, setResetKey] = useState(0);
 
     const scrollRef = useRef<HTMLDivElement>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
+    const sheetRef = useRef<HTMLDivElement>(null);
+    useDialog(rootRef, isOpen && !!data, onBack);
+    useDialog(sheetRef, showSheet, () => setShowSheet(false));
 
     useEffect(() => {
         if (isOpen && data) {
@@ -64,21 +69,8 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
         setAiResult(null);
 
         if (data) {
-            try {
-                const aiData = await GeminiFortuneService.analyzeDailyFortune(
-                    "Bạn",
-                    "male",
-                    deepInput,
-                    t.zodiac[data.id as keyof typeof t.zodiac],
-                    lang
-                );
-                if (aiData) {
-                    setAiResult(aiData);
-                }
-            } catch (error: any) {
-                console.error("Gemini API Error details:", error);
-                alert(`Gemini API Error: ${error.message || "Unknown error"}`);
-            }
+            const aiData = await AiService.fortune({ zodiacId: data.id, ...deepInput }, lang);
+            if (aiData) setAiResult(aiData);
         }
 
         setIsAnalyzed(true);
@@ -101,37 +93,34 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
     if (!isOpen || !data || !dailyStats) return null;
 
     // --- Prepare Data for Display ---
-    const displayData = aiResult ? {
-        summary: aiResult.summary,
-        career: aiResult.career,
-        love: aiResult.love,
-        health: aiResult.health,
-        luckyNumber: aiResult.lucky_number.split(',')[0].trim(),
-        luckyTime: aiResult.lucky_time,
-        luckyColor: aiResult.lucky_color,
-        score: aiResult.score,
-        action: aiResult.action_advice
-    } : {
-        // Fallback to local engine text (parse it roughly)
-        summary: dailyStats.fortuneText,
-        career: "Cơ hội thăng tiến đang mở ra, hãy tập trung vào các dự án dài hạn.",
-        love: "Tình cảm hài hòa, nên dành thời gian cho gia đình.",
-        health: "Sức khỏe ổn định, nhưng cần chú ý nghỉ ngơi.",
+    // Numbers, colour, hours and score always come from the calendar calculation; the AI only rewrites the prose.
+    const displayData = {
+        summary: aiResult?.summary ?? dailyStats.fortuneText,
+        career: aiResult?.career ?? dailyStats.career,
+        love: aiResult?.love ?? dailyStats.love,
+        health: aiResult?.health ?? dailyStats.health,
         luckyNumber: dailyStats.luckyNumber,
         luckyTime: dailyStats.luckyTime,
         luckyColor: dailyStats.luckyColor,
-        score: dailyStats.stars * 20,
-        action: null
+        score: dailyStats.score,
+        action: aiResult?.action_advice ?? null,
     };
+    const L = {
+        vn: { score: 'Điểm', number: 'Số hợp', color: 'Màu hợp', time: 'Giờ hoàng đạo', work: 'Sự nghiệp & Tài lộc', love: 'Tình duyên & Gia đạo', health: 'Sức khỏe & Tinh thần', day: 'Ngày', month: 'Tháng', hour: 'Giờ', basis: 'Tính theo ngày ' , note: 'Tính từ can chi của ngày hôm nay so với tuổi của bạn. Chỉ để tham khảo.' },
+        en: { score: 'Score', number: 'Number', color: 'Colour', time: 'Good hours', work: 'Work & Money', love: 'Love & Family', health: 'Health & Mind', day: 'Day', month: 'Month', hour: 'Hour', basis: '', note: 'Calculated from today\'s day pillar against your birth year. For reference only.' },
+        kr: { score: '점수', number: '맞는 숫자', color: '맞는 색', time: '길한 시간', work: '일과 재물', love: '애정과 가정', health: '건강과 마음', day: '일', month: '월', hour: '시', basis: '', note: '오늘의 일진과 내 띠의 관계로 계산했습니다. 참고용입니다.' },
+    }[lang];
 
     return (
-        <div className="absolute inset-0 z-50 flex flex-col bg-white overflow-hidden animate-slide-in-right">
+        <div ref={rootRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t.fortune.modalTitle} className="absolute inset-0 z-50 flex flex-col bg-white overflow-hidden animate-slide-in-right outline-none">
 
             {/* Header */}
             <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md px-4 py-3 flex items-center gap-3 shrink-0 border-b border-gray-100 shadow-sm">
                 <button
+                    type="button"
                     onClick={onBack}
-                    className="w-9 h-9 bg-slate-50 hover:bg-slate-100 rounded-full flex items-center justify-center text-slate-600 transition-colors"
+                    aria-label={t.common.back}
+                    className="w-11 h-11 shrink-0 bg-slate-50 hover:bg-slate-100 rounded-full flex items-center justify-center text-slate-600 transition-colors"
                 >
                     <ArrowLeft size={20} />
                 </button>
@@ -146,8 +135,8 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
 
                 {/* Score Badge */}
                 <div className="ml-auto flex flex-col items-end">
-                    <span className="text-[10px] font-bold text-gray-400 uppercase">Score</span>
-                    <span className={`text-xl font-black font-heading leading-none ${displayData.score >= 80 ? 'text-green-500' : displayData.score >= 60 ? 'text-yellow-500' : 'text-gray-500'}`}>
+                    <span className="text-[11px] font-semibold text-gray-500">{L.score}</span>
+                    <span className={`text-xl font-black font-heading leading-none ${displayData.score >= 80 ? 'text-emerald-600' : displayData.score >= 60 ? 'text-amber-600' : 'text-stone-500'}`}>
                         {displayData.score}
                     </span>
                 </div>
@@ -159,8 +148,7 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
 
                     {/* 1. IDENTITY CARD */}
                     <section className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex items-center gap-4 relative overflow-hidden">
-                        <div className="absolute right-0 top-0 w-32 h-32 bg-red-50 rounded-full -mr-10 -mt-10 opacity-50"></div>
-
+                        
                         <div className="relative w-20 h-20 rounded-full border-4 border-white shadow-lg overflow-hidden shrink-0">
                             <img alt={data.name} className="w-full h-full object-cover" src={data.image} />
                         </div>
@@ -181,21 +169,20 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                     </section>
 
                     {/* 2. SUMMARY SECTION */}
-                    <section className="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-2xl p-5 shadow-lg text-white relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+                    <section className="bg-[#7A120E] rounded-2xl p-5 shadow-sm text-white relative overflow-hidden">
                         <div className="relative z-10 space-y-2">
-                            <div className="flex items-center gap-2 text-indigo-200">
-                                <Sparkles size={16} />
-                                <span className="text-xs font-bold uppercase tracking-widest">{t.fortune.deepTitle}</span>
+                            <div className="flex items-center justify-between gap-2 text-accent">
+                                <span className="text-xs font-bold tracking-wide">{dailyStats.relationName}</span>
+                                <span className="text-[11px] font-medium text-white/75 tabular-nums">{dailyStats.todayLabel}</span>
                             </div>
-                            <p className="text-sm font-medium leading-relaxed opacity-95">
-                                "{displayData.summary}"
+                            <p className="text-[15px] font-medium leading-relaxed">
+                                {displayData.summary}
                             </p>
 
                             {/* Action Advice Chip */}
                             {displayData.action && (
-                                <div className="mt-3 bg-white/20 backdrop-blur-md rounded-lg p-3 border border-white/10">
-                                    <span className="block text-[10px] font-bold text-indigo-200 uppercase mb-0.5">{t.fortune.coreAdvice}</span>
+                                <div className="mt-3 bg-black/20 rounded-lg p-3 border border-white/10">
+                                    <span className="block text-[11px] font-bold text-accent mb-0.5">{t.fortune.coreAdvice}</span>
                                     <span className="text-xs font-semibold">{displayData.action}</span>
                                 </div>
                             )}
@@ -209,7 +196,7 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                             <div className="w-8 h-8 rounded-full bg-red-50 text-red-600 flex items-center justify-center mb-1">
                                 <Wallet size={16} />
                             </div>
-                            <span className="text-[10px] font-bold text-gray-400 uppercase">Number</span>
+                            <span className="text-[11px] font-semibold text-gray-500">{L.number}</span>
                             <span className="text-lg font-black text-slate-800">{displayData.luckyNumber}</span>
                         </div>
                         {/* Color */}
@@ -217,7 +204,7 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                             <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-1">
                                 <Palette size={16} />
                             </div>
-                            <span className="text-[10px] font-bold text-gray-400 uppercase">Color</span>
+                            <span className="text-[11px] font-semibold text-gray-500">{L.color}</span>
                             <span className="text-xs font-bold text-slate-800 text-center leading-tight line-clamp-2">{displayData.luckyColor}</span>
                         </div>
                         {/* Time */}
@@ -225,8 +212,8 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                             <div className="w-8 h-8 rounded-full bg-yellow-50 text-yellow-600 flex items-center justify-center mb-1">
                                 <Clock size={16} />
                             </div>
-                            <span className="text-[10px] font-bold text-gray-400 uppercase">Time</span>
-                            <span className="text-xs font-bold text-slate-800">{displayData.luckyTime}</span>
+                            <span className="text-[11px] font-semibold text-gray-500">{L.time}</span>
+                            <span className="text-[11px] font-bold text-slate-800 text-center leading-tight tabular-nums">{displayData.luckyTime}</span>
                         </div>
                     </section>
 
@@ -238,7 +225,7 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                                 <Wallet size={20} />
                             </div>
                             <div>
-                                <h3 className="text-sm font-bold text-slate-800 uppercase mb-1">Sự Nghiệp & Tài Lộc</h3>
+                                <h3 className="text-sm font-bold text-slate-800 mb-1">{L.work}</h3>
                                 <p className="text-sm text-slate-600 leading-relaxed font-normal">{displayData.career}</p>
                             </div>
                         </div>
@@ -249,7 +236,7 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                                 <Heart size={20} />
                             </div>
                             <div>
-                                <h3 className="text-sm font-bold text-slate-800 uppercase mb-1">Tình Duyên & Gia Đạo</h3>
+                                <h3 className="text-sm font-bold text-slate-800 mb-1">{L.love}</h3>
                                 <p className="text-sm text-slate-600 leading-relaxed font-normal">{displayData.love}</p>
                             </div>
                         </div>
@@ -260,11 +247,13 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                                 <Activity size={20} />
                             </div>
                             <div>
-                                <h3 className="text-sm font-bold text-slate-800 uppercase mb-1">Sức Khỏe & Tinh Thần</h3>
+                                <h3 className="text-sm font-bold text-slate-800 mb-1">{L.health}</h3>
                                 <p className="text-sm text-slate-600 leading-relaxed font-normal">{displayData.health}</p>
                             </div>
                         </div>
                     </div>
+
+                    <p className="text-[11px] text-slate-500 leading-relaxed px-1">{L.note}</p>
 
                     {/* 5. AI LOTTO RECS */}
                     <div className="mt-2">
@@ -290,12 +279,12 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                         className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-fade-in"
                         onClick={() => setShowSheet(false)}
                     ></div>
-                    <div className="relative bg-white w-full rounded-t-[32px] p-6 pb-10 shadow-[0_-10px_40px_rgba(0,0,0,0.2)] animate-bounce-in z-10">
+                    <div ref={sheetRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t.fortune.deepTitle} className="relative bg-white w-full rounded-t-[32px] p-6 pb-10 shadow-[0_-10px_40px_rgba(0,0,0,0.2)] animate-sheet-up z-10 outline-none">
                         <div className="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mb-6"></div>
 
                         <div className="flex justify-between items-center mb-6">
                             <h3 className="text-xl font-bold font-heading text-slate-900">{t.fortune.deepTitle}</h3>
-                            <button onClick={() => setShowSheet(false)} className="p-2 bg-gray-100 rounded-full hover:bg-gray-200 transition-colors">
+                            <button type="button" onClick={() => setShowSheet(false)} aria-label={t.common.close} className="w-11 h-11 flex items-center justify-center bg-gray-100 rounded-full hover:bg-gray-200 transition-colors">
                                 <X size={20} className="text-gray-600" />
                             </button>
                         </div>
@@ -308,7 +297,7 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                                     <select
                                         value={deepInput.year}
                                         onChange={(e) => setDeepInput({ ...deepInput, year: e.target.value })}
-                                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-4 py-4 text-lg font-bold text-slate-800 outline-none focus:border-indigo-500 transition-colors appearance-none"
+                                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-4 py-4 text-lg font-bold text-slate-800 outline-none focus:border-primary transition-colors appearance-none"
                                     >
                                         {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
                                     </select>
@@ -319,25 +308,25 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                             {/* Day/Month/Hour Grid */}
                             <div className="grid grid-cols-3 gap-3">
                                 <div className="space-y-2">
-                                    <label className="text-xs font-bold text-gray-500 uppercase text-center block">Ngày</label>
+                                    <label className="text-xs font-bold text-gray-500 uppercase text-center block">{L.day}</label>
                                     <div className="relative">
-                                        <select value={deepInput.day} onChange={(e) => setDeepInput({ ...deepInput, day: e.target.value })} className="w-full bg-slate-50 border border-slate-100 rounded-xl py-3 px-2 text-center font-bold text-slate-800 appearance-none outline-none focus:border-indigo-500">
+                                        <select value={deepInput.day} onChange={(e) => setDeepInput({ ...deepInput, day: e.target.value })} className="w-full bg-slate-50 border border-slate-100 rounded-xl py-3 px-2 text-center font-bold text-slate-800 appearance-none outline-none focus:border-primary">
                                             {DAYS.map(d => <option key={d} value={d}>{d}</option>)}
                                         </select>
                                     </div>
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-xs font-bold text-gray-500 uppercase text-center block">Tháng</label>
+                                    <label className="text-xs font-bold text-gray-500 uppercase text-center block">{L.month}</label>
                                     <div className="relative">
-                                        <select value={deepInput.month} onChange={(e) => setDeepInput({ ...deepInput, month: e.target.value })} className="w-full bg-slate-50 border border-slate-100 rounded-xl py-3 px-2 text-center font-bold text-slate-800 appearance-none outline-none focus:border-indigo-500">
+                                        <select value={deepInput.month} onChange={(e) => setDeepInput({ ...deepInput, month: e.target.value })} className="w-full bg-slate-50 border border-slate-100 rounded-xl py-3 px-2 text-center font-bold text-slate-800 appearance-none outline-none focus:border-primary">
                                             {MONTHS.map(m => <option key={m} value={m}>{m}</option>)}
                                         </select>
                                     </div>
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-xs font-bold text-gray-500 uppercase text-center block">Giờ</label>
+                                    <label className="text-xs font-bold text-gray-500 uppercase text-center block">{L.hour}</label>
                                     <div className="relative">
-                                        <select value={deepInput.hour} onChange={(e) => setDeepInput({ ...deepInput, hour: e.target.value })} className="w-full bg-slate-50 border border-slate-100 rounded-xl py-3 px-2 text-center font-bold text-slate-800 appearance-none outline-none focus:border-indigo-500">
+                                        <select value={deepInput.hour} onChange={(e) => setDeepInput({ ...deepInput, hour: e.target.value })} className="w-full bg-slate-50 border border-slate-100 rounded-xl py-3 px-2 text-center font-bold text-slate-800 appearance-none outline-none focus:border-primary">
                                             {HOURS.map(h => <option key={h} value={h}>{h}:00</option>)}
                                         </select>
                                     </div>
@@ -347,7 +336,7 @@ const DailyFortuneModal: React.FC<DailyFortuneModalProps> = ({ isOpen, onBack, d
                             <button
                                 onClick={handleAnalyze}
                                 disabled={isAnalyzing}
-                                className="w-full h-14 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-2xl shadow-xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed mt-2"
+                                className="w-full h-14 bg-primary text-white rounded-2xl shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed mt-2"
                             >
                                 {isAnalyzing ? (
                                     <>

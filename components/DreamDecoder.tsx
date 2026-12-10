@@ -10,12 +10,12 @@ interface DreamDecoderProps {
 }
 
 const EMOTIONS = [
-    { id: 'fear', label: 'Sợ hãi', icon: '😨' },
-    { id: 'joy', label: 'Vui vẻ', icon: '😊' },
-    { id: 'anxiety', label: 'Lo lắng', icon: '😟' },
-    { id: 'neutral', label: 'B.Thường', icon: '😐' },
-    { id: 'confused', label: 'Kỳ lạ', icon: '😕' }
-];
+    { id: 'fear', icon: '😨' },
+    { id: 'joy', icon: '😊' },
+    { id: 'anxiety', icon: '😟' },
+    { id: 'neutral', icon: '😐' },
+    { id: 'confused', icon: '😕' }
+] as const;
 
 const DreamDecoder: React.FC<DreamDecoderProps> = ({ t, onSearch, onNavigate }) => {
     const [inputValue, setInputValue] = useState('');
@@ -58,20 +58,24 @@ const DreamDecoder: React.FC<DreamDecoderProps> = ({ t, onSearch, onNavigate }) 
                     onKeyDown={handleKeyDown}
                     className="w-full h-24 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm font-normal text-gray-800 focus:ring-1 focus:ring-primary/20 focus:border-primary placeholder:text-gray-400 leading-relaxed outline-none resize-none"
                     placeholder={t.home.dream.placeholder}
+                    aria-label={t.home.dream.title}
                 />
             </div>
 
             {/* Emotion Selector & Action */}
             <div className="flex items-center justify-between gap-3">
-                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 max-w-[65%]">
+                <div role="group" aria-label={t.common.emotion} className="flex gap-1.5 overflow-x-auto no-scrollbar p-1 max-w-[65%]">
                     {EMOTIONS.map((emo) => (
                         <button
                             key={emo.id}
+                            type="button"
+                            aria-pressed={selectedEmotion === emo.id}
+                            aria-label={t.emotions[emo.id]}
                             onClick={() => setSelectedEmotion(emo.id)}
-                            className={`flex flex-col items-center justify-center min-w-[40px] h-[40px] rounded-xl border transition-all ${selectedEmotion === emo.id ? 'bg-yellow-50 border-yellow-300 scale-105 shadow-sm' : 'bg-white border-gray-100 hover:bg-gray-50'}`}
-                            title={emo.label}
+                            className={`flex flex-col items-center justify-center min-w-[44px] h-[44px] rounded-xl border transition-all ${selectedEmotion === emo.id ? 'bg-yellow-50 border-yellow-300 scale-105 shadow-sm' : 'bg-white border-gray-100 hover:bg-gray-50'}`}
+                            title={t.emotions[emo.id]}
                         >
-                            <span className="text-xl leading-none">{emo.icon}</span>
+                            <span className="text-xl leading-none" aria-hidden="true">{emo.icon}</span>
                         </button>
                     ))}
                 </div>

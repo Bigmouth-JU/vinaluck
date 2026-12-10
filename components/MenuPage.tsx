@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { History, FileText, ChevronRight, ArrowLeft, Trash2, Calendar } from 'lucide-react';
 import { SavedTicket } from '../App';
 import { GlobalTranslation } from '../contexts/LanguageContext';
+import { formatDate } from '../utils/format';
 
 interface MenuPageProps {
     t: GlobalTranslation;
@@ -23,7 +24,7 @@ const MenuPage: React.FC<MenuPageProps> = ({ t, savedTickets, onReset, initialVi
             <main className="flex flex-col gap-4 p-5 w-full animate-fade-in h-full">
                 {/* Header */}
                 <div className="flex items-center gap-2 mb-2">
-                    <button onClick={() => setView('menu')} className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors">
+                    <button type="button" onClick={() => setView('menu')} aria-label={t.common.back} className="w-11 h-11 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors">
                         <ArrowLeft size={18} className="text-gray-600" />
                     </button>
                     <h2 className="text-xl font-bold font-heading text-gray-900">{t.menu.history}</h2>
@@ -42,13 +43,13 @@ const MenuPage: React.FC<MenuPageProps> = ({ t, savedTickets, onReset, initialVi
                                 <div className="absolute top-0 right-0 w-16 h-16 bg-gradient-to-bl from-gray-50 to-transparent rounded-bl-3xl -mr-2 -mt-2"></div>
                                 <div className="flex justify-between items-center z-10">
                                     <div className="flex items-center gap-2">
-                                        <div className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${ticket.gameType.includes('Power') ? 'bg-yellow-400 text-red-900' : ticket.gameType.includes('Mega') ? 'bg-red-600 text-white' : 'bg-green-600 text-white'}`}>
+                                        <div className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${ticket.gameType.includes('Power') ? 'bg-yellow-400 text-red-900' : ticket.gameType.includes('Mega') ? 'bg-red-600 text-white' : 'bg-green-600 text-white'}`}>
                                             {ticket.gameType}
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-1 text-gray-400">
+                                    <div className="flex items-center gap-1 text-gray-600">
                                         <Calendar size={12} />
-                                        <span className="text-[10px] font-medium">{new Date(ticket.timestamp).toLocaleDateString()}</span>
+                                        <span className="text-[11px] font-medium">{formatDate(ticket.timestamp)}</span>
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-1.5 mt-1 z-10">
@@ -104,7 +105,7 @@ const MenuPage: React.FC<MenuPageProps> = ({ t, savedTickets, onReset, initialVi
                     </div>
                     <div className="flex items-center gap-2">
                         {/* Dynamic Count Badge */}
-                        <span className="bg-red-100 text-red-600 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        <span className="bg-red-100 text-red-600 text-[11px] font-bold px-2 py-0.5 rounded-full">
                             {savedTickets.length}
                         </span>
                         <ChevronRight size={18} className="text-gray-300 group-hover:text-primary transition-colors" />
@@ -125,7 +126,7 @@ const MenuPage: React.FC<MenuPageProps> = ({ t, savedTickets, onReset, initialVi
 
             {/* Version Footer */}
             <div className="text-center mt-2">
-                <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">
+                <span className="text-[11px] text-gray-400 font-medium uppercase tracking-widest">
                     VinaLuck {t.menu.version} 1.2.0
                 </span>
             </div>

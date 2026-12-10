@@ -1,17 +1,18 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronRight, Calendar, Bot, Target, Lock, Sparkles, MessageSquare, User } from 'lucide-react';
 import UnifiedJackpotCarousel from './UnifiedJackpotCarousel';
 import DreamDecoder from './DreamDecoder';
 import DailyLuck from './DailyLuck';
 import { SavedTicket } from '../App';
 import { FateInputData } from './FateCardModal';
-import { LottoResult } from '../services/lottoApi';
+import { LottoResult, LottoService } from '../services/lottoApi';
 import { useLanguage } from '../contexts/LanguageContext';
+import { formatDate } from '../utils/format';
+import { isValidDate } from '../utils/sajuReport';
 
 interface HomePageProps {
     onZodiacSelect: (id: string, year?: number) => void;
-    onShopeeClick: () => void;
     savedCount: number;
     savedTickets: SavedTicket[];
     onNavigateToHistory: () => void;
@@ -21,70 +22,8 @@ interface HomePageProps {
     onNavigateToDream: () => void;
 }
 
-// OFFICIAL LAUNCH DATA (Hardcoded for Stability)
-const LAUNCH_DATA: LottoResult[] = [
-    {
-        id: 'mega',
-        name: "Mega 6/45",
-        drawId: "#01463",
-        drawDate: "28/01/2026",
-        jackpot: "14.712.500.000 VNĐ",
-        winningNumbers: ['04', '10', '16', '19', '27', '40'],
-        bonusNumber: null,
-        nextDrawTime: new Date().toISOString(),
-        theme: {
-            bg: "bg-[#ED1C24]",
-            borderColor: "border-red-500",
-            text: "text-white",
-            subText: "text-white/80",
-            jackpotColor: "text-[#F9D423]",
-            iconBg: "bg-white/20 border-white/20",
-            badgeBg: "bg-black/20 border-white/10"
-        }
-    },
-    {
-        id: 'power',
-        name: "Power 6/55",
-        drawId: "#01301",
-        drawDate: "27/01/2026",
-        jackpot: "32.706.781.950 VNĐ",
-        winningNumbers: ['13', '22', '32', '42', '53', '54'],
-        bonusNumber: '29',
-        nextDrawTime: new Date().toISOString(),
-        theme: {
-            bg: "bg-[linear-gradient(135deg,#F7C51D_0%,#F9D423_100%)]",
-            borderColor: "border-yellow-400",
-            text: "text-red-900",
-            subText: "text-red-800/80",
-            jackpotColor: "text-red-950",
-            iconBg: "bg-red-900/5 border-red-900/10",
-            badgeBg: "bg-red-900/10 border-red-900/10"
-        }
-    },
-    {
-        id: 'lotto',
-        name: "Lotto 5/35",
-        drawId: "#00422",
-        drawDate: "29/01/2026",
-        jackpot: "7.765.082.500 VNĐ",
-        winningNumbers: ['10', '13', '25', '31', '32'],
-        bonusNumber: '01',
-        nextDrawTime: new Date().toISOString(),
-        theme: {
-            bg: "bg-[#00A651]",
-            borderColor: "border-green-500",
-            text: "text-white",
-            subText: "text-white/80",
-            jackpotColor: "text-[#F9D423]",
-            iconBg: "bg-white/20 border-white/20",
-            badgeBg: "bg-black/20 border-white/10"
-        }
-    }
-];
-
 const HomePage: React.FC<HomePageProps> = ({
     onZodiacSelect,
-    onShopeeClick,
     savedCount,
     savedTickets,
     onNavigateToHistory,
@@ -107,8 +46,18 @@ const HomePage: React.FC<HomePageProps> = ({
     const [topic, setTopic] = useState('money');
     const [specificConcern, setSpecificConcern] = useState('');
 
-    // Lottery Data State (Initialized with verified Launch Data)
-    const [lotteryData] = useState<LottoResult[]>(LAUNCH_DATA);
+    // Lottery data: last saved result first, then the live result from /api/lotto
+    const [lotteryData, setLotteryData] = useState<LottoResult[]>(() => LottoService.getSaved());
+
+    useEffect(() => {
+        let alive = true;
+        const load = () => LottoService.getAllResults().then(list => { if (alive && list.length > 0) setLotteryData(list); });
+        load();
+        const timer = setInterval(load, 5 * 60 * 1000);
+        return () => { alive = false; clearInterval(timer); };
+    }, []);
+
+    const [formError, setFormError] = useState('');
 
     // Get last 3 tickets
     const recentTickets = savedTickets.slice(0, 3);
@@ -125,21 +74,24 @@ const HomePage: React.FC<HomePageProps> = ({
         { id: 'career', label: t.home.form.topics.career, icon: '💼' },
         { id: 'health', label: t.home.form.topics.health, icon: '🏥' },
         { id: 'exam', label: t.home.form.topics.exam, icon: '🎓' },
-        { id: 'relation', label: 'Quan hệ', icon: '🤝' },
+        { id: 'relation', label: language === 'vn' ? 'Quan hệ' : language === 'kr' ? '대인관계' : 'Relationships', icon: '🤝' },
     ];
 
     const handleAnalyzeFate = () => {
+        const pick = (vn: string, en: string, kr: string) => (language === 'vn' ? vn : language === 'kr' ? kr : en);
         if (!name.trim()) {
-            // Using a simple alert for validation feedback as requested
-            alert("Vui lòng nhập họ tên để tiếp tục.");
+            setFormError(pick('Vui lòng nhập họ tên để tiếp tục.', 'Please enter your name to continue.', '이름을 입력해 주세요.'));
             return;
         }
+        if (!isValidDate(parseInt(day), parseInt(month), parseInt(year))) {
+            setFormError(pick('Ngày sinh không hợp lệ. Vui lòng kiểm tra lại ngày và tháng.', 'That birth date does not exist. Please check the day and month.', '없는 날짜입니다. 일과 월을 다시 확인해 주세요.'));
+            return;
+        }
+        setFormError('');
 
-        console.log("Analyze Fate Triggered for:", name);
-
-        // Prepare Input Data for Parent to Handle (API Call)
         const topicLabel = TOPICS.find(t => t.id === topic)?.label || topic;
         onShowFateInput({
+            topic,
             name,
             gender,
             day,
@@ -171,7 +123,7 @@ const HomePage: React.FC<HomePageProps> = ({
             <div className="relative z-20 bg-[#F5F7FA] rounded-t-[32px] -mt-12 px-4 pt-8 pb-8 flex flex-col gap-6 shadow-[0_-4px_20px_rgba(0,0,0,0.1)]">
 
                 {/* A. TODAY'S LUCK (Zodiac Grid) */}
-                <DailyLuck onZodiacSelect={onZodiacSelect} t={t} onShopeeClick={onShopeeClick} />
+                <DailyLuck onZodiacSelect={onZodiacSelect} t={t} />
 
                 {/* B. DREAM DECODER */}
                 <DreamDecoder t={t} onSearch={onDreamSearch} onNavigate={onNavigateToDream} />
@@ -200,48 +152,58 @@ const HomePage: React.FC<HomePageProps> = ({
                                         value={name}
                                         onChange={(e) => setName(e.target.value)}
                                         placeholder={t.home.form.namePlaceholder}
+                                        aria-label={t.home.form.namePlaceholder}
+                                        autoComplete="off"
                                         className="w-full h-11 bg-gray-50 border border-gray-200 rounded-xl pl-9 pr-2 text-sm font-normal text-gray-800 focus:ring-1 focus:ring-primary/20 focus:border-primary outline-none transition-all placeholder:text-gray-400"
                                     />
                                 </div>
                                 <div className="flex bg-gray-100 p-1 rounded-xl h-11 w-32 shrink-0">
                                     <button
+                                        type="button"
+                                        aria-pressed={gender === 'male'}
                                         onClick={() => setGender('male')}
-                                        className={`flex-1 rounded-lg text-xs font-semibold transition-all flex items-center justify-center ${gender === 'male' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500'}`}
+                                        className={`flex-1 rounded-lg text-xs font-semibold transition-all flex items-center justify-center ${gender === 'male' ? 'bg-primary text-white shadow-sm' : 'text-gray-600'}`}
                                     >
-                                        🚹
+                                        {t.home.form.male}
                                     </button>
                                     <button
+                                        type="button"
+                                        aria-pressed={gender === 'female'}
                                         onClick={() => setGender('female')}
-                                        className={`flex-1 rounded-lg text-xs font-semibold transition-all flex items-center justify-center ${gender === 'female' ? 'bg-[#ED1C24] text-white shadow-sm' : 'text-gray-500'}`}
+                                        className={`flex-1 rounded-lg text-xs font-semibold transition-all flex items-center justify-center ${gender === 'female' ? 'bg-primary text-white shadow-sm' : 'text-gray-600'}`}
                                     >
-                                        🚺
+                                        {t.home.form.female}
                                     </button>
                                 </div>
                             </div>
 
                             {/* Date Selects: Normal font weight for readability */}
-                            <div className="grid grid-cols-4 gap-2">
-                                <div className="relative">
+                            <div className="grid grid-cols-4 gap-2" aria-label={t.home.form.dob}>
+                                <label className="flex flex-col gap-1">
+                                    <span className="text-[11px] font-medium text-gray-500 text-center">{language === 'vn' ? 'Ngày' : language === 'kr' ? '일' : 'Day'}</span>
                                     <select value={day} onChange={(e) => setDay(e.target.value)} className="w-full h-10 bg-gray-50 border border-gray-200 rounded-lg px-1 text-sm font-normal text-gray-700 appearance-none outline-none focus:border-primary text-center">
                                         {DAYS.map(d => <option key={d} value={d}>{d}</option>)}
                                     </select>
-                                </div>
-                                <div className="relative">
+                                </label>
+                                <label className="flex flex-col gap-1">
+                                    <span className="text-[11px] font-medium text-gray-500 text-center">{language === 'vn' ? 'Tháng' : language === 'kr' ? '월' : 'Month'}</span>
                                     <select value={month} onChange={(e) => setMonth(e.target.value)} className="w-full h-10 bg-gray-50 border border-gray-200 rounded-lg px-1 text-sm font-normal text-gray-700 appearance-none outline-none focus:border-primary text-center">
                                         {MONTHS.map(m => <option key={m} value={m}>{m}</option>)}
                                     </select>
-                                </div>
-                                <div className="relative">
+                                </label>
+                                <label className="flex flex-col gap-1">
+                                    <span className="text-[11px] font-medium text-gray-500 text-center">{language === 'vn' ? 'Năm' : language === 'kr' ? '년' : 'Year'}</span>
                                     <select value={year} onChange={(e) => setYear(e.target.value)} className="w-full h-10 bg-gray-50 border border-gray-200 rounded-lg px-1 text-sm font-normal text-gray-700 appearance-none outline-none focus:border-primary text-center">
                                         {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
                                     </select>
-                                </div>
-                                <div className="relative">
+                                </label>
+                                <label className="flex flex-col gap-1">
+                                    <span className="text-[11px] font-medium text-gray-500 text-center">{t.home.form.tob}</span>
                                     <select value={time} onChange={(e) => setTime(e.target.value)} className="w-full h-10 bg-gray-50 border border-gray-200 rounded-lg px-1 text-sm font-normal text-gray-700 appearance-none outline-none focus:border-primary text-center">
                                         <option value="unknown">?</option>
                                         {HOURS.map(h => <option key={h} value={h}>{h}</option>)}
                                     </select>
-                                </div>
+                                </label>
                             </div>
 
                             {/* Topic Chips: Medium weight, not bold */}
@@ -249,10 +211,12 @@ const HomePage: React.FC<HomePageProps> = ({
                                 {TOPICS.map((tItem) => (
                                     <button
                                         key={tItem.id}
+                                        type="button"
+                                        aria-pressed={topic === tItem.id}
                                         onClick={() => setTopic(tItem.id)}
-                                        className={`px-3 py-2 rounded-lg border text-xs font-medium flex items-center gap-1 transition-all ${topic === tItem.id ? 'bg-[#FFF8F0] border-[#FFCD00] text-gray-900 ring-1 ring-[#FFCD00]/50' : 'bg-white border-gray-200 text-gray-500'}`}
+                                        className={`min-h-[44px] px-3 rounded-lg border text-xs font-medium flex items-center gap-1 transition-all ${topic === tItem.id ? 'bg-[#FFF8F0] border-[#FFCD00] text-gray-900 ring-1 ring-[#FFCD00]/50' : 'bg-white border-gray-200 text-gray-600'}`}
                                     >
-                                        <span>{tItem.icon}</span>
+                                        <span aria-hidden="true">{tItem.icon}</span>
                                         <span>{tItem.label}</span>
                                     </button>
                                 ))}
@@ -264,15 +228,19 @@ const HomePage: React.FC<HomePageProps> = ({
                                 <textarea
                                     value={specificConcern}
                                     onChange={(e) => setSpecificConcern(e.target.value)}
-                                    placeholder={language === 'vn' ? "Nhập nỗi lo cụ thể (Tùy chọn)..." : "Enter specific concern (Optional)..."}
+                                    placeholder={language === 'vn' ? "Nhập nỗi lo cụ thể (Tùy chọn)..." : language === 'kr' ? "구체적인 고민을 적어 주세요 (선택)" : "Enter specific concern (Optional)..."}
                                     className="w-full h-20 bg-gray-50 border border-gray-200 rounded-xl pl-9 pr-3 py-2.5 text-sm font-normal text-gray-800 leading-relaxed focus:ring-1 focus:ring-primary/20 focus:border-primary outline-none transition-all placeholder:text-gray-400 resize-none"
                                 />
                             </div>
 
+                            {formError && (
+                                <p role="alert" className="text-xs font-medium text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{formError}</p>
+                            )}
+
                             {/* Privacy Note */}
                             <div className="flex items-center justify-center gap-1.5 -mt-1">
                                 <Lock size={10} className="text-gray-400" />
-                                <span className="text-[10px] text-gray-400 font-normal">{t.home.form.privacy}</span>
+                                <span className="text-[11px] text-gray-500 font-normal">{t.home.form.privacy}</span>
                             </div>
 
                             {/* Analyze Button: Semibold instead of Black */}
@@ -293,7 +261,7 @@ const HomePage: React.FC<HomePageProps> = ({
                         {/* Unified Title Style */}
                         <h3 className="text-lg font-bold font-heading text-gray-800 uppercase tracking-tight">{t.home.recentTickets}</h3>
                         {savedCount > 0 && (
-                            <button onClick={onNavigateToHistory} className="text-[10px] font-bold text-primary hover:underline flex items-center gap-0.5">
+                            <button onClick={onNavigateToHistory} className="text-[11px] font-bold text-primary hover:underline flex items-center gap-0.5">
                                 {t.home.viewAll} <ChevronRight size={12} />
                             </button>
                         )}
@@ -304,30 +272,33 @@ const HomePage: React.FC<HomePageProps> = ({
                             {recentTickets.map((ticket) => (
                                 <div
                                     key={ticket.id}
+                                    role="button"
+                                    tabIndex={0}
                                     onClick={onNavigateToHistory}
+                                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigateToHistory(); } }}
                                     className="bg-white rounded-xl p-3 shadow-sm border border-gray-100 flex flex-col gap-2 relative overflow-hidden cursor-pointer hover:border-primary/30 transition-colors active:scale-[0.98]"
                                 >
                                     <div className="flex justify-between items-center z-10">
                                         <div className="flex items-center gap-2">
-                                            <div className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${ticket.gameType.includes('Power') ? 'bg-yellow-400 text-red-900' : ticket.gameType.includes('Mega') ? 'bg-red-600 text-white' : 'bg-green-600 text-white'}`}>
+                                            <div className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${ticket.gameType.includes('Power') ? 'bg-yellow-400 text-red-900' : ticket.gameType.includes('Mega') ? 'bg-red-600 text-white' : 'bg-green-600 text-white'}`}>
                                                 {ticket.gameType}
                                             </div>
-                                            <div className="flex items-center gap-1 text-gray-400">
-                                                <Calendar size={10} />
-                                                <span className="text-[9px] font-medium">{new Date(ticket.timestamp).toLocaleDateString()}</span>
+                                            <div className="flex items-center gap-1 text-gray-600">
+                                                <Calendar size={10} aria-hidden="true" />
+                                                <span className="text-[11px] font-medium">{formatDate(ticket.timestamp)}</span>
                                             </div>
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-1.5 z-10">
                                         {ticket.numbers.map((num, i) => (
-                                            <div key={i} className="w-6 h-6 rounded-full bg-gray-50 border border-gray-200 text-gray-800 text-[10px] font-bold flex items-center justify-center shadow-sm">
+                                            <div key={i} className="w-6 h-6 rounded-full bg-gray-50 border border-gray-200 text-gray-800 text-[11px] font-bold flex items-center justify-center shadow-sm">
                                                 {num}
                                             </div>
                                         ))}
                                         {ticket.special && (
                                             <>
                                                 <div className="w-px h-4 bg-gray-200 mx-0.5"></div>
-                                                <div className="w-6 h-6 rounded-full bg-yellow-50 border border-yellow-200 text-yellow-700 text-[10px] font-bold flex items-center justify-center shadow-sm">
+                                                <div className="w-6 h-6 rounded-full bg-yellow-50 border border-yellow-200 text-yellow-700 text-[11px] font-bold flex items-center justify-center shadow-sm">
                                                     {ticket.special}
                                                 </div>
                                             </>
@@ -341,7 +312,7 @@ const HomePage: React.FC<HomePageProps> = ({
                             <div className="w-12 h-12 rounded-full bg-primary/5 flex items-center justify-center text-primary/40 mb-1">
                                 <Bot size={24} />
                             </div>
-                            <p className="text-[10px] text-gray-400 font-medium">{t.home.noTickets}</p>
+                            <p className="text-[11px] text-gray-400 font-medium">{t.home.noTickets}</p>
                             <button
                                 onClick={onOpenAiPick}
                                 className="mt-1 flex items-center gap-1.5 bg-primary/10 hover:bg-primary/20 text-primary font-bold px-4 py-2 rounded-full text-xs transition-colors active:scale-95"

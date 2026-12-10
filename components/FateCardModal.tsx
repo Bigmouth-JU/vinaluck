@@ -1,10 +1,10 @@
-
-import React, { useState, useEffect } from 'react';
-import { Sparkles, X, Mail, BarChart2, Calendar, FileText, Compass, Palette, Loader2, Bot } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useDialog } from '../utils/useDialog';
+import { Sparkles, X, Mail, Compass, Palette, Loader2, Bot } from 'lucide-react';
 import { GlobalTranslation, useLanguage } from '../contexts/LanguageContext';
-import { GeminiSajuService, GeminiSajuResponse } from '../services/geminiSaju';
+import { AiService, AiSaju } from '../services/ai';
+import { VinaLuckEngine } from '../utils/VinaLuckEngine';
 
-// Types for the Input Data needed for API Call
 export interface FateInputData {
     name: string;
     gender: 'male' | 'female';
@@ -12,11 +12,13 @@ export interface FateInputData {
     month: string;
     year: string;
     time: string;
+    /** Topic id: money, love, career, health, exam, relation */
+    topic?: string;
+    /** Topic label in the current language */
     category: string;
     question: string;
 }
 
-// --- EXPORTED TYPES FOR ENGINE ---
 export interface FiveElements {
     kim: number;
     moc: number;
@@ -28,6 +30,8 @@ export interface FiveElements {
 export interface Pillar {
     stem: string;
     branch: string;
+    /** Chinese characters of the pillar, e.g. 甲子 */
+    han?: string;
 }
 
 export interface FourPillars {
@@ -36,20 +40,17 @@ export interface FourPillars {
     day: Pillar;
     time: Pillar;
 }
-// --------------------------------
 
-// Result structure handling both Local and AI sources
 export interface FateResult {
     source: 'local' | 'ai';
     name: string;
     info: string;
-    advice: string; // Markdown formatted or Simple text
+    /** Markdown reading calculated from the chart */
+    advice: string;
     luckyNumbers?: string[];
-    // AI Specific Fields
     elementAnalysis?: string;
     luckyDirection?: string;
     luckyColor?: string;
-    // Local Specific Fields
     fiveElements?: FiveElements;
     fourPillars?: FourPillars;
 }
@@ -57,322 +58,252 @@ export interface FateResult {
 interface FateCardModalProps {
     isOpen: boolean;
     onClose: () => void;
-    // We accept either a pre-calculated result (Local) or Input Data (for AI fetch)
     inputData?: FateInputData | null;
     localResult?: FateResult | null;
     t: GlobalTranslation;
 }
 
-type AnimationStage = 'loading' | 'fetching' | 'ready' | 'open';
+type Stage = 'loading' | 'ready' | 'open';
+type AiState = 'pending' | 'done' | 'none';
+
+const TEXT = {
+    vn: {
+        badge: 'Lá số Bát Tự', casting: 'ĐANG LẬP LÁ SỐ...', castingSub: 'Tính tứ trụ theo tiết khí và âm lịch', ready: 'LÁ SỐ ĐÃ XONG', readySub: 'Chạm để mở',
+        pillars: 'Tứ trụ', year: 'Năm', month: 'Tháng', day: 'Ngày', hour: 'Giờ', dayMaster: 'Nhật chủ', elements: 'Ngũ hành',
+        reading: 'Luận giải theo lá số', ai: 'Luận giải mở rộng của AI', aiPending: 'AI đang viết phần luận giải mở rộng...', aiNote: 'AI diễn giải dựa trên lá số đã tính ở trên.',
+        essence: 'Cốt cách', answer: 'Trả lời câu hỏi', todo: 'Nên làm', direction: 'Hướng hợp', color: 'Màu hợp', numbers: 'Số theo dụng thần',
+        numbersNote: 'Số chọn theo Hà Đồ của hành dụng thần, mang ý nghĩa văn hóa. Xổ số là ngẫu nhiên.', close: 'Đóng',
+        el: { moc: 'Mộc', hoa: 'Hỏa', tho: 'Thổ', kim: 'Kim', thuy: 'Thủy' },
+    },
+    en: {
+        badge: 'Four Pillars chart', casting: 'CASTING YOUR CHART...', castingSub: 'Working out the pillars from solar terms and the lunar calendar', ready: 'YOUR CHART IS READY', readySub: 'Tap to open',
+        pillars: 'Four pillars', year: 'Year', month: 'Month', day: 'Day', hour: 'Hour', dayMaster: 'Day master', elements: 'Five elements',
+        reading: 'Reading from the chart', ai: 'Extended AI reading', aiPending: 'The AI is writing an extended reading...', aiNote: 'The AI explains the chart calculated above.',
+        essence: 'Character', answer: 'Your question', todo: 'What to do', direction: 'Direction', color: 'Colour', numbers: 'Numbers of your useful element',
+        numbersNote: 'Picked from the He Tu numbers of your useful element, a cultural association. Lottery draws are random.', close: 'Close',
+        el: { moc: 'Wood', hoa: 'Fire', tho: 'Earth', kim: 'Metal', thuy: 'Water' },
+    },
+    kr: {
+        badge: '사주팔자', casting: '사주를 세우는 중...', castingSub: '절기와 음력으로 네 기둥을 계산합니다', ready: '사주가 나왔습니다', readySub: '눌러서 열기',
+        pillars: '사주 네 기둥', year: '년주', month: '월주', day: '일주', hour: '시주', dayMaster: '일간', elements: '오행 분포',
+        reading: '사주 풀이', ai: 'AI 확장 풀이', aiPending: 'AI가 확장 풀이를 쓰는 중입니다...', aiNote: 'AI는 위에서 계산한 사주를 바탕으로 설명합니다.',
+        essence: '타고난 기질', answer: '질문에 대한 답', todo: '실천할 일', direction: '맞는 방향', color: '맞는 색', numbers: '용신 오행의 숫자',
+        numbersNote: '용신 오행의 하도(河圖) 수에서 고른 숫자로, 문화적 의미입니다. 복권 추첨은 무작위입니다.', close: '닫기',
+        el: { moc: '목', hoa: '화', tho: '토', kim: '금', thuy: '수' },
+    },
+};
+
+const ELEMENT_STYLE: Record<keyof FiveElements, { bar: string; dot: string }> = {
+    moc: { bar: 'bg-emerald-600', dot: 'bg-emerald-600' },
+    hoa: { bar: 'bg-red-600', dot: 'bg-red-600' },
+    tho: { bar: 'bg-amber-600', dot: 'bg-amber-600' },
+    kim: { bar: 'bg-slate-400', dot: 'bg-slate-400' },
+    thuy: { bar: 'bg-sky-700', dot: 'bg-sky-700' },
+};
+const ELEMENT_ORDER: (keyof FiveElements)[] = ['moc', 'hoa', 'tho', 'kim', 'thuy'];
+
+function renderMarkdown(text: string) {
+    return text.split('\n').map((line, index) => {
+        const bold = (s: string) => s.split(/(\*\*.*?\*\*)/g).map((part, i) =>
+            part.startsWith('**') && part.endsWith('**')
+                ? <strong key={i} className="text-stone-900 font-semibold">{part.slice(2, -2)}</strong>
+                : part);
+        if (line.startsWith('## ')) return <h4 key={index} className="text-[15px] font-bold text-primary mt-5 first:mt-0 mb-2">{line.slice(3)}</h4>;
+        if (line.startsWith('* ')) return <li key={index} className="ml-4 text-sm text-stone-700 leading-relaxed mb-1 list-disc">{bold(line.slice(2))}</li>;
+        if (line.trim() === '') return <div key={index} className="h-1.5" />;
+        return <p key={index} className="text-sm text-stone-700 leading-relaxed mb-1.5">{bold(line)}</p>;
+    });
+}
 
 const FateCardModal: React.FC<FateCardModalProps> = ({ isOpen, onClose, inputData, localResult, t }) => {
-    const [stage, setStage] = useState<AnimationStage>('loading');
-    const [aiResult, setAiResult] = useState<FateResult | null>(null);
+    const [stage, setStage] = useState<Stage>('loading');
+    const [ai, setAi] = useState<AiSaju | null>(null);
+    const [aiState, setAiState] = useState<AiState>('pending');
     const { language } = useLanguage();
+    const T = TEXT[language];
+    const rootRef = useRef<HTMLDivElement>(null);
 
-    // Lifecycle Management
+    // The chart itself is always calculated locally; the AI only adds prose on top of it.
+    const result = useMemo<FateResult | null>(() => {
+        if (localResult) return localResult;
+        if (!inputData) return null;
+        return VinaLuckEngine.analyzeFate(
+            inputData.name, inputData.gender, inputData.day, inputData.month, inputData.year,
+            inputData.time, inputData.topic ?? 'money', inputData.question, language,
+        );
+    }, [inputData, localResult, language]);
+
     useEffect(() => {
-        if (isOpen) {
-            setStage('loading');
-            setAiResult(null);
+        if (!isOpen) return;
+        setStage('loading');
+        const timer = setTimeout(() => setStage('ready'), 1200);
+        return () => clearTimeout(timer);
+    }, [isOpen, inputData, localResult]);
 
-            // If we have inputData, we need to FETCH from AI
-            if (inputData && !localResult) {
-                const fetchAI = async () => {
-                    setStage('fetching');
-                    try {
-                        const response = await GeminiSajuService.analyzeFate(
-                            inputData.name,
-                            inputData.gender,
-                            inputData.day,
-                            inputData.month,
-                            inputData.year,
-                            inputData.time,
-                            inputData.category,
-                            inputData.question,
-                            language
-                        );
-
-                        if (response) {
-                            setAiResult({
-                                source: 'ai',
-                                name: inputData.name,
-                                info: `${inputData.gender === 'male' ? 'Nam' : 'Nữ'} • ${inputData.day}/${inputData.month}/${inputData.year}`,
-                                advice: response.main_prediction,
-                                elementAnalysis: response.element_analysis,
-                                luckyDirection: response.lucky_direction,
-                                luckyColor: response.lucky_color,
-                                luckyNumbers: [] // AI Saju doesn't generate numbers in this prompt version
-                            });
-                            setStage('ready');
-                        } else {
-                            onClose();
-                        }
-                    } catch (error: any) {
-                        console.error("Gemini Saju API Error:", error);
-                        alert(`Gemini Saju API Error: ${error.message || "Unknown error"}`);
-                        onClose();
-                    }
-                };
-                fetchAI();
-            }
-            // If we have localResult, just simulate the wait
-            else if (localResult) {
-                setAiResult(localResult);
-                setTimeout(() => setStage('ready'), 2500);
-            }
-        }
-    }, [isOpen, inputData, localResult, language]);
-
-    const handleEnvelopeClick = () => {
-        if (stage === 'ready') {
-            setStage('open');
-        }
-    };
-
-    if (!isOpen) return null;
-
-    // Use either the fetched AI result or the passed local result
-    const displayData = aiResult || localResult;
-    if (!displayData && stage !== 'fetching') return null;
-
-    // Helper to render Markdown-like text simply
-    const renderMarkdown = (text: string) => {
-        if (!text) return null;
-        return text.split('\n').map((line, index) => {
-            if (line.startsWith('## ')) {
-                // H3 Style for Content Headings
-                return <h3 key={index} className="text-base font-semibold text-primary mt-6 mb-2 border-b border-gray-100 pb-1">{line.replace('## ', '')}</h3>;
-            }
-            if (line.startsWith('* ')) {
-                return <li key={index} className="ml-4 text-sm text-gray-600 font-normal mb-1 list-disc">{line.replace('* ', '')}</li>;
-            }
-            if (line.startsWith('1. ')) {
-                return <li key={index} className="ml-4 text-sm text-gray-600 font-normal mb-1 list-decimal">{line.replace(/^\d+\.\s/, '')}</li>;
-            }
-            if (line.trim() === '') {
-                return <div key={index} className="h-2"></div>;
-            }
-            const parts = line.split(/(\*\*.*?\*\*)/g);
-            return (
-                <p key={index} className="text-sm text-gray-600 font-normal leading-relaxed mb-1">
-                    {parts.map((part, i) =>
-                        part.startsWith('**') && part.endsWith('**')
-                            ? <strong key={i} className="text-gray-800 font-semibold">{part.slice(2, -2)}</strong>
-                            : part
-                    )}
-                </p>
-            );
+    useEffect(() => {
+        if (!isOpen || !inputData) { setAiState('none'); return; }
+        let alive = true;
+        setAi(null);
+        setAiState('pending');
+        AiService.saju({
+            name: inputData.name, gender: inputData.gender, day: inputData.day, month: inputData.month, year: inputData.year,
+            time: inputData.time, topic: inputData.topic ?? 'money', question: inputData.question,
+        }, language).then(res => {
+            if (!alive) return;
+            setAi(res);
+            setAiState(res ? 'done' : 'none');
         });
-    };
+        return () => { alive = false; };
+    }, [isOpen, inputData, language]);
+
+    useDialog(rootRef, isOpen && !!result, onClose);
+
+    if (!isOpen || !result) return null;
+
+    const pillars = result.fourPillars;
+    const elements = result.fiveElements;
 
     return (
-        <div className="absolute inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md animate-fade-in sm:p-4 overflow-hidden">
+        <div ref={rootRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={T.badge} className="absolute inset-0 z-[60] flex items-end sm:items-center justify-center bg-stone-950/85 backdrop-blur-sm animate-fade-in sm:p-4 overflow-hidden outline-none">
+            <span role="status" className="sr-only">{stage === 'loading' ? T.casting : stage === 'ready' ? T.ready : ''}</span>
 
-            {/* CLOSE BUTTON */}
-            {stage === 'open' && (
-                <button
-                    onClick={onClose}
-                    className="absolute top-4 right-4 sm:top-6 sm:right-6 text-white/50 hover:text-white transition-colors z-50 animate-fade-in p-2 bg-black/20 rounded-full"
-                >
-                    <X size={24} />
-                </button>
-            )}
-
-            {/* --- STAGE 1 & 2: THE ENVELOPE (Centered) --- */}
-            <div
-                className={`absolute inset-0 flex flex-col items-center justify-center gap-6 transition-all duration-700 transform cursor-pointer
-                    ${stage === 'open' ? 'scale-0 opacity-0 pointer-events-none' : 'scale-100 opacity-100'}
-                `}
-                onClick={handleEnvelopeClick}
+            {/* Envelope: the chart is being cast, then waits for a tap */}
+            <button
+                type="button"
+                inert={stage === 'open'}
+                onClick={() => stage === 'ready' && setStage('open')}
+                aria-label={stage === 'ready' ? T.readySub : T.casting}
+                className={`absolute inset-0 flex flex-col items-center justify-center gap-6 transition-all duration-500 ${stage === 'open' ? 'scale-90 opacity-0 pointer-events-none' : 'opacity-100'}`}
             >
                 <div className="relative">
-                    {stage === 'ready' && (
-                        <div className="absolute inset-0 bg-yellow-500 blur-3xl opacity-40 animate-pulse rounded-full"></div>
-                    )}
-
-                    <div className={`w-32 h-32 flex items-center justify-center transition-all duration-500
-                            ${(stage === 'loading' || stage === 'fetching') ? 'animate-bounce text-gray-400' : 'animate-pulse text-yellow-400 drop-shadow-[0_0_15px_rgba(250,204,21,0.5)]'}
-                    `}>
-                        {(stage === 'loading' || stage === 'fetching') ? (
-                            <div className="relative">
-                                <Mail size={100} strokeWidth={1} fill="currentColor" className="text-gray-800" />
-                                {stage === 'fetching' && (
-                                    <div className="absolute inset-0 flex items-center justify-center">
-                                        <Loader2 className="animate-spin text-white" size={32} />
-                                    </div>
-                                )}
-                            </div>
-                        ) : (
-                            <Mail size={120} strokeWidth={1} fill="currentColor" />
-                        )}
+                    {stage === 'ready' && <div className="absolute inset-0 bg-accent blur-3xl opacity-30 rounded-full" />}
+                    <div className={`relative w-32 h-32 flex items-center justify-center transition-colors duration-500 ${stage === 'ready' ? 'text-accent' : 'text-stone-600'}`}>
+                        <Mail size={112} strokeWidth={1} fill="currentColor" className={stage === 'ready' ? 'text-accent' : 'text-stone-700'} />
+                        {stage === 'loading' && <Loader2 className="absolute animate-spin text-white" size={30} />}
                     </div>
                 </div>
-
-                <div className="text-center space-y-2">
-                    {/* Title Style: Bold, not Black */}
-                    <h3 className={`text-2xl font-bold font-heading uppercase tracking-widest transition-colors duration-500 ${stage === 'ready' ? 'text-yellow-400' : 'text-gray-400'}`}>
-                        {stage === 'fetching' ? "AI ĐANG LUẬN GIẢI..." : stage === 'loading' ? "ĐANG LẬP LÁ SỐ..." : "THIÊN CƠ ĐÃ LỘ"}
+                <div className="text-center space-y-2 px-8">
+                    <h3 className={`text-xl font-bold font-heading tracking-[0.12em] transition-colors duration-500 ${stage === 'ready' ? 'text-accent' : 'text-stone-300'}`}>
+                        {stage === 'ready' ? T.ready : T.casting}
                     </h3>
-                    <p className={`text-sm font-normal transition-colors duration-500 ${stage === 'ready' ? 'text-white' : 'text-gray-500'}`}>
-                        {stage === 'fetching' ? "Vui lòng đợi trong giây lát..." : stage === 'ready' ? "Chạm để mở khóa vận mệnh" : "Đang kết nối trường năng lượng..."}
+                    <p className={`text-sm transition-colors duration-500 ${stage === 'ready' ? 'text-white' : 'text-stone-400'}`}>
+                        {stage === 'ready' ? T.readySub : T.castingSub}
                     </p>
                 </div>
-            </div>
+            </button>
 
+            {/* Report sheet */}
+            <div inert={stage !== 'open'} className={`w-full h-[94%] sm:h-auto sm:max-h-[92vh] sm:max-w-lg bg-[#FBF7F0] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl transition-all duration-500 flex flex-col ${stage === 'open' ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 absolute pointer-events-none'}`}>
 
-            {/* --- STAGE 3: THE REPORT (Tall Bottom Sheet) --- */}
-            <div
-                className={`w-full h-[92%] sm:h-auto sm:max-h-[90vh] sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl transition-all duration-700 transform origin-bottom flex flex-col
-                    ${stage === 'open' ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 absolute pointer-events-none'}
-                `}
-            >
-                {/* Header Banner - Sticky */}
-                <div className="bg-slate-900 text-white p-6 relative shrink-0">
-                    <div className="absolute top-0 right-0 w-48 h-48 bg-white/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/4"></div>
-                    <div className="relative z-10">
-                        <div className="flex justify-between items-start">
-                            <div>
-                                <span className="text-yellow-500 text-[10px] font-bold uppercase tracking-widest border border-yellow-500/30 px-2 py-0.5 rounded">
-                                    {displayData?.source === 'ai' ? 'Luận Giải Bát Tự AI' : 'Bát Tự Chi Tiết'}
-                                </span>
-                                {/* Name Title: H2 Style */}
-                                <h2 className="text-2xl font-bold font-heading mt-2 tracking-tight">{displayData?.name}</h2>
-                                <p className="text-gray-400 text-xs font-mono mt-1">{displayData?.info}</p>
-                            </div>
-                            {displayData?.source === 'ai' ? <Bot className="text-white/20" size={40} /> : <FileText className="text-white/20" size={40} />}
-                        </div>
-                    </div>
-                </div>
+                <header className="bg-[#7A120E] text-white px-5 pt-5 pb-4 relative shrink-0">
+                    <button type="button" onClick={onClose} aria-label={T.close} className="absolute top-2 right-2 w-11 h-11 rounded-full bg-black/20 hover:bg-black/35 flex items-center justify-center text-white/90 transition-colors">
+                        <X size={20} />
+                    </button>
+                    <span className="text-accent text-[11px] font-bold uppercase tracking-[0.14em]">{T.badge}</span>
+                    <h2 className="text-2xl font-bold font-heading mt-1 tracking-tight pr-10 break-words">{result.name}</h2>
+                    <p className="text-white/70 text-xs mt-1 tabular-nums">{result.info}</p>
+                </header>
 
-                {/* Scrollable Report Content */}
-                <div className="flex-1 overflow-y-auto bg-slate-50 no-scrollbar">
-                    {displayData && (
-                        <div className="p-5 flex flex-col gap-6">
+                <div className="flex-1 overflow-y-auto no-scrollbar">
+                    <div className="p-4 flex flex-col gap-4">
 
-                            {/* AI: ELEMENT BADGE */}
-                            {displayData.elementAnalysis && (
-                                <section className="bg-indigo-50 border border-indigo-100 p-4 rounded-xl flex items-start gap-3">
-                                    <div className="bg-indigo-100 p-2 rounded-lg text-indigo-600">
-                                        <Sparkles size={18} />
-                                    </div>
-                                    <div>
-                                        <h4 className="text-sm font-semibold text-indigo-900 mb-1">Cốt Cách Mệnh Chủ</h4>
-                                        <p className="text-sm text-gray-700 leading-relaxed font-normal">{displayData.elementAnalysis}</p>
-                                    </div>
-                                </section>
-                            )}
-
-                            {/* LOCAL: FOUR PILLARS GRID */}
-                            {displayData.fourPillars && (
-                                <section>
-                                    <h3 className="text-base font-semibold text-gray-800 mb-3 flex items-center gap-1">
-                                        <Calendar size={16} /> Tứ Trụ Mệnh Bàn
-                                    </h3>
-                                    <div className="grid grid-cols-4 gap-2">
-                                        {[
-                                            { label: 'Năm', val: displayData.fourPillars.year },
-                                            { label: 'Tháng', val: displayData.fourPillars.month },
-                                            { label: 'Ngày', val: displayData.fourPillars.day },
-                                            { label: 'Giờ', val: displayData.fourPillars.time }
-                                        ].map((item, idx) => (
-                                            <div key={idx} className="bg-white p-2 rounded-xl border border-gray-200 shadow-sm flex flex-col items-center text-center">
-                                                <span className="text-[9px] text-gray-400 font-bold uppercase mb-1">{item.label}</span>
-                                                <span className="text-sm font-bold text-gray-800">{item.val.stem}</span>
-                                                <span className="text-xs font-medium text-gray-500">{item.val.branch}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </section>
-                            )}
-
-                            {/* MAIN ANALYSIS (Markdown or Text) */}
-                            <section className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
-                                <h3 className="text-base font-semibold text-gray-800 mb-3">
-                                    {displayData.source === 'ai' ? 'Thông Điệp Vũ Trụ' : 'Phân Tích Chi Tiết'}
-                                </h3>
-                                <div className="prose prose-sm max-w-none text-gray-600 leading-7 font-normal">
-                                    {displayData.source === 'ai' ? (
-                                        <p className="whitespace-pre-line font-normal text-gray-700 text-justify">
-                                            {displayData.advice}
-                                        </p>
-                                    ) : (
-                                        renderMarkdown(displayData.advice)
-                                    )}
+                        {pillars && (
+                            <section aria-label={T.pillars}>
+                                <div className="grid grid-cols-4 gap-2">
+                                    {([
+                                        { label: T.hour, val: pillars.time, main: false },
+                                        { label: T.day, val: pillars.day, main: true },
+                                        { label: T.month, val: pillars.month, main: false },
+                                        { label: T.year, val: pillars.year, main: false },
+                                    ]).map(item => (
+                                        <div key={item.label} className={`rounded-xl border flex flex-col items-center text-center py-3 px-1 ${item.main ? 'bg-white border-primary/40 ring-1 ring-primary/20' : 'bg-white border-stone-200'}`}>
+                                            <span className={`text-[11px] font-semibold mb-1.5 ${item.main ? 'text-primary' : 'text-stone-500'}`}>{item.label}</span>
+                                            <span className={`text-[26px] leading-none font-semibold ${item.val.han ? 'text-stone-900' : 'text-stone-300'}`} lang="zh-Hant">{item.val.han ? item.val.han[0] : '–'}</span>
+                                            <span className={`text-[26px] leading-none font-semibold mt-1 ${item.val.han ? 'text-stone-900' : 'text-stone-300'}`} lang="zh-Hant">{item.val.han ? item.val.han[1] : '–'}</span>
+                                            {item.val.han && <span className="text-[11px] text-stone-600 mt-2 leading-tight">{item.val.stem} {item.val.branch}</span>}
+                                            {item.main && <span className="text-[11px] font-semibold text-primary mt-1">{T.dayMaster}</span>}
+                                        </div>
+                                    ))}
                                 </div>
                             </section>
+                        )}
 
-                            {/* AI: LUCKY ITEMS */}
-                            {(displayData.luckyDirection || displayData.luckyColor) && (
-                                <section className="grid grid-cols-2 gap-3">
-                                    <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm flex flex-col items-center text-center gap-2">
-                                        <Compass size={20} className="text-teal-500" />
-                                        <span className="text-[10px] font-bold text-gray-400 uppercase">Hướng Tốt</span>
-                                        <span className="font-semibold text-gray-800">{displayData.luckyDirection}</span>
-                                    </div>
-                                    <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm flex flex-col items-center text-center gap-2">
-                                        <Palette size={20} className="text-pink-500" />
-                                        <span className="text-[10px] font-bold text-gray-400 uppercase">Màu Vượng</span>
-                                        <span className="font-semibold text-gray-800">{displayData.luckyColor}</span>
-                                    </div>
-                                </section>
-                            )}
-
-                            {/* LOCAL: FIVE ELEMENTS CHART */}
-                            {displayData.fiveElements && (
-                                <section className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
-                                    <h3 className="text-base font-semibold text-gray-800 mb-4 flex items-center gap-1">
-                                        <BarChart2 size={16} /> Biểu Đồ Ngũ Hành
-                                    </h3>
-                                    <div className="space-y-3">
-                                        {[
-                                            { label: 'Kim', val: displayData.fiveElements.kim, color: 'bg-gray-400' },
-                                            { label: 'Mộc', val: displayData.fiveElements.moc, color: 'bg-green-500' },
-                                            { label: 'Thủy', val: displayData.fiveElements.thuy, color: 'bg-blue-500' },
-                                            { label: 'Hỏa', val: displayData.fiveElements.hoa, color: 'bg-red-500' },
-                                            { label: 'Thổ', val: displayData.fiveElements.tho, color: 'bg-yellow-600' },
-                                        ].map((el) => (
-                                            <div key={el.label} className="flex items-center gap-3">
-                                                <span className="text-xs font-semibold text-gray-600 w-8">{el.label}</span>
-                                                <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                                                    <div
-                                                        className={`h-full ${el.color} transition-all duration-1000`}
-                                                        style={{ width: stage === 'open' ? `${el.val}%` : '0%' }}
-                                                    ></div>
-                                                </div>
-                                                <span className="text-[10px] font-medium text-gray-500 w-6 text-right">{el.val}%</span>
+                        {elements && (
+                            <section className="bg-white p-4 rounded-2xl border border-stone-200">
+                                <h3 className="text-sm font-bold text-stone-900 mb-3">{T.elements}</h3>
+                                <div className="space-y-2.5">
+                                    {ELEMENT_ORDER.map(key => (
+                                        <div key={key} className="flex items-center gap-3">
+                                            <span className="text-xs font-semibold text-stone-700 w-10">{T.el[key]}</span>
+                                            <div className="flex-1 h-2.5 bg-stone-100 rounded-full overflow-hidden">
+                                                <div className={`h-full rounded-full ${ELEMENT_STYLE[key].bar} transition-all duration-1000`} style={{ width: stage === 'open' ? `${elements[key]}%` : '0%' }} />
                                             </div>
-                                        ))}
-                                    </div>
-                                </section>
-                            )}
+                                            <span className="text-xs font-semibold text-stone-600 w-9 text-right tabular-nums">{elements[key]}%</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
 
-                            {/* FOOTER NUMBERS (Only for Local/Fate) */}
-                            {displayData.luckyNumbers && displayData.luckyNumbers.length > 0 && (
-                                <section className="bg-slate-900 rounded-2xl p-5 text-center relative overflow-hidden">
-                                    <Sparkles className="absolute top-2 right-2 text-yellow-500 opacity-50" size={16} />
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-3">
-                                        Con Số Vượng Khí
-                                    </span>
-                                    <div className="flex justify-center gap-2 flex-wrap relative z-10">
-                                        {displayData.luckyNumbers.map((num, idx) => (
-                                            <div
-                                                key={idx}
-                                                className="w-10 h-10 rounded-full bg-white text-slate-900 font-bold text-sm flex items-center justify-center shadow-lg"
-                                            >
-                                                {num}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </section>
-                            )}
+                        <section className="bg-white p-5 rounded-2xl border border-stone-200">
+                            <h3 className="sr-only">{T.reading}</h3>
+                            {renderMarkdown(result.advice)}
+                        </section>
 
-                            <div className="h-4"></div>
-                        </div>
-                    )}
+                        {(result.luckyDirection || result.luckyColor) && (
+                            <section className="grid grid-cols-2 gap-3">
+                                <div className="bg-white p-4 rounded-xl border border-stone-200 flex flex-col gap-1">
+                                    <span className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500"><Compass size={14} /> {T.direction}</span>
+                                    <span className="font-semibold text-stone-900 text-sm">{result.luckyDirection}</span>
+                                </div>
+                                <div className="bg-white p-4 rounded-xl border border-stone-200 flex flex-col gap-1">
+                                    <span className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500"><Palette size={14} /> {T.color}</span>
+                                    <span className="font-semibold text-stone-900 text-sm">{result.luckyColor}</span>
+                                </div>
+                            </section>
+                        )}
+
+                        {aiState === 'pending' && (
+                            <section className="bg-white p-4 rounded-2xl border border-dashed border-stone-300 flex items-center gap-3 text-stone-600">
+                                <Loader2 size={18} className="animate-spin shrink-0 text-primary" />
+                                <span className="text-sm">{T.aiPending}</span>
+                            </section>
+                        )}
+
+                        {ai && (
+                            <section className="bg-white p-5 rounded-2xl border border-stone-200">
+                                <div className="flex items-center gap-2 mb-1">
+                                    <Bot size={18} className="text-primary" />
+                                    <h3 className="text-sm font-bold text-stone-900">{T.ai}</h3>
+                                </div>
+                                <p className="text-[11px] text-stone-500 mb-3">{T.aiNote}</p>
+                                <h4 className="text-[13px] font-bold text-primary mb-1">{T.essence}</h4>
+                                <p className="text-sm text-stone-700 leading-relaxed mb-4 whitespace-pre-line">{ai.element_analysis}</p>
+                                <h4 className="text-[13px] font-bold text-primary mb-1">{T.answer}</h4>
+                                <p className="text-sm text-stone-700 leading-relaxed mb-4 whitespace-pre-line">{ai.main_prediction}</p>
+                                <h4 className="text-[13px] font-bold text-primary mb-1">{T.todo}</h4>
+                                <p className="text-sm text-stone-700 leading-relaxed whitespace-pre-line">{ai.advice}</p>
+                            </section>
+                        )}
+
+                        {result.luckyNumbers && result.luckyNumbers.length > 0 && (
+                            <section className="bg-[#7A120E] rounded-2xl p-5 text-center">
+                                <span className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-accent uppercase tracking-[0.12em] mb-3">
+                                    <Sparkles size={14} /> {T.numbers}
+                                </span>
+                                <div className="flex justify-center gap-2 flex-wrap">
+                                    {result.luckyNumbers.map(num => (
+                                        <div key={num} className="w-10 h-10 rounded-full bg-white text-stone-900 font-bold text-sm flex items-center justify-center tabular-nums">{num}</div>
+                                    ))}
+                                </div>
+                                <p className="text-[11px] text-white/70 mt-3 leading-relaxed">{T.numbersNote}</p>
+                            </section>
+                        )}
+
+                        <div className="h-2" />
+                    </div>
                 </div>
             </div>
-
         </div>
     );
 };

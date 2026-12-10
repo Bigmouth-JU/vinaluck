@@ -8,7 +8,6 @@ import { VinaLuckEngine } from '../utils/VinaLuckEngine';
 interface DailyLuckProps {
     onZodiacSelect: (zodiacId: string, year?: number) => void;
     t: GlobalTranslation;
-    onShopeeClick: () => void;
 }
 
 const PROMO_TEXT = {
@@ -52,12 +51,12 @@ const DailyLuck: React.FC<DailyLuckProps> = ({ onZodiacSelect, t }) => {
                     {/* Unified Title Style: text-lg font-bold uppercase */}
                     <h3 className="text-lg font-bold font-heading text-gray-800 uppercase tracking-tight">{t.home.luck.title}</h3>
                 </div>
-                <button className="text-[10px] font-bold text-primary bg-primary/5 hover:bg-primary/10 transition px-2 py-1 rounded-md">{t.home.luck.save}</button>
             </div>
             
             {/* Year Selector */}
             <div className="relative">
-                <select 
+                <select
+                    aria-label={t.home.luck.selectYear}
                     onChange={handleYearChange}
                     className="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-xl py-3 pl-4 pr-10 appearance-none focus:ring-2 focus:ring-primary/20 focus:border-primary/50 cursor-pointer outline-none font-medium transition-all hover:bg-white"
                 >
@@ -75,8 +74,9 @@ const DailyLuck: React.FC<DailyLuckProps> = ({ onZodiacSelect, t }) => {
             {/* 4x3 GRID Layout for Quick Access */}
             <div className="grid grid-cols-4 gap-x-2 gap-y-6 pt-2 pb-2">
                 {ZODIACS.map((animal) => (
-                    <div 
-                        key={animal.id} 
+                    <button
+                        type="button"
+                        key={animal.id}
                         onClick={() => handleIconClick(animal.id)}
                         className="flex flex-col items-center gap-2 cursor-pointer group active:scale-95 transition-transform"
                     >
@@ -89,7 +89,7 @@ const DailyLuck: React.FC<DailyLuckProps> = ({ onZodiacSelect, t }) => {
                         <div className={`w-20 h-20 rounded-full ${animal.id === 'monkey' ? 'bg-yellow-50 border-yellow-100' : 'bg-white border-gray-100'} border-2 group-hover:border-primary/50 group-hover:shadow-md transition-all flex items-center justify-center p-0 overflow-hidden`}>
                             {animal.image ? (
                                 <img 
-                                    alt={animal.name} 
+                                    alt="" 
                                     className="w-full h-full object-cover" 
                                     src={animal.image} 
                                 />
@@ -97,14 +97,14 @@ const DailyLuck: React.FC<DailyLuckProps> = ({ onZodiacSelect, t }) => {
                                 <div className="text-2xl">{animal.emoji}</div>
                             )}
                         </div>
-                        <span className="text-[10px] font-bold text-gray-700 group-hover:text-primary transition-colors">
+                        <span className="text-[11px] font-bold text-gray-700 group-hover:text-primary transition-colors">
                              {t.zodiac[animal.id as keyof typeof t.zodiac]}
                         </span>
-                    </div>
+                    </button>
                 ))}
             </div>
 
-            {/* Promo Banner Text (Replaces Shopee/Lucky Item Section) */}
+            {/* Promo Banner Text  */}
             <div className="mt-1 bg-white rounded-xl p-4 shadow-sm border border-gray-100 flex items-center justify-center gap-2">
                 <Sparkles size={16} className="text-yellow-400 fill-yellow-400" />
                 <span className="text-sm font-medium text-gray-600 text-center leading-tight">

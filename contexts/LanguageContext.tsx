@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 
 export type Language = 'vn' | 'en' | 'kr';
 
@@ -10,11 +10,11 @@ const MASTER_TRANSLATIONS = {
             fortune: "Tử Vi", 
             dream: "Giải Mộng", 
             menu: "MENU", 
-            aipick: "Thợ Săn Số"
+            aipick: "Chọn Số"
         },
         header: {
             homeTitle: "VinaLuck",
-            homeSub: "Today's Fortune", // Exception: English
+            homeSub: "Vận may hôm nay",
             fortuneTitle: "Chọn Con Giáp", 
             fortuneSub: "Xem tử vi hàng ngày",
             dreamTitle: "Giải Mã Giấc Mơ",
@@ -46,7 +46,7 @@ const MASTER_TRANSLATIONS = {
                 tob: "Giờ sinh",
                 unknownTime: "Chưa biết",
                 analyze: "Phân Tích Vận Mệnh",
-                privacy: "Thông tin cá nhân hoàn toàn bảo mật và không được lưu trữ.",
+                privacy: "Ngày sinh chỉ dùng để lập lá số và không được lưu lại. Tên của bạn không rời khỏi thiết bị.",
                 topics: {
                     money: "Tài lộc",
                     love: "Tình duyên",
@@ -66,8 +66,7 @@ const MASTER_TRANSLATIONS = {
                 select: "Chọn con giáp...",
                 selectYear: "Chọn năm sinh...",
                 luckyItem: "Vật Phẩm May Mắn",
-                luckyColor: "Màu: ĐỎ",
-                shop: "Mua đồ Đỏ trên Shopee"
+                luckyColor: "Màu: ĐỎ"
             },
             market: {
                 gold: "Vàng SJC",
@@ -79,22 +78,22 @@ const MASTER_TRANSLATIONS = {
                 vnIndex: "VN-Index",
                 hnxIndex: "HNX-Index"
             },
-            simulationHistory: "Lịch Sử Soi Cầu",
+            simulationHistory: "Bộ Số Đã Lưu",
             saved: "kết quả đã lưu",
             featuredPartner: "Đối Tác Nổi Bật",
             partnerDesc: "Nền tảng K-Beauty cao cấp.\nKhám phá vẻ đẹp ngay hôm nay.",
             visitStore: "Ghé Thăm",
-            recentTickets: "Pick Gần Đây!",
+            recentTickets: "Bộ số đã lưu gần đây",
             viewAll: "Xem tất cả",
-            noTickets: "Chưa có vé nào được lưu. Hãy thử vận may ngay!",
-            trySim: "Thử Thợ Săn Số"
+            noTickets: "Chưa có bộ số nào được lưu.",
+            trySim: "Chọn số nhanh"
         },
         menu: {
-            history: "Lịch Sử Soi Cầu",
+            history: "Bộ Số Đã Lưu",
             terms: "Điều Khoản Sử Dụng",
             version: "Phiên bản",
-            noHistory: "Chưa có vé nào được lưu.",
-            deleteAll: "Xóa toàn bộ lịch sử"
+            noHistory: "Chưa có bộ số nào được lưu.",
+            deleteAll: "Xóa tất cả bộ số đã lưu"
         },
         fortune: {
             selectTitle: "Chọn Con Giáp Của Bạn",
@@ -136,23 +135,25 @@ const MASTER_TRANSLATIONS = {
             badOmen: "Điềm Xấu",
             direction: "Phương hướng",
             bestTime: "Giờ tốt",
-            advice: "Daily Advice",
+            advice: "Lời khuyên hôm nay",
             boostLuck: "Tăng vận may với màu sắc hôm nay",
-            shopOn: "Mua ngay trên"
+            action: "Giải mã"
         },
+        common: { back: "Quay lại", close: "Đóng", emotion: "Cảm xúc trong giấc mơ", langKr: "Tiếng Hàn", langVn: "Tiếng Việt", langEn: "Tiếng Anh" },
+        emotions: { fear: "Sợ hãi", joy: "Vui vẻ", anxiety: "Lo lắng", neutral: "Bình thường", confused: "Kỳ lạ" },
+        toast: { saved: "Đã lưu bộ số.", cleared: "Đã xóa các bộ số đã lưu." },
         aiPick: {
-            title: "AI PICK", // Exception: English
-            subtitle: "Chọn loại vé số để AI săn tìm mục tiêu.",
-            select_game: "CHỌN CHẾ ĐỘ",
+            title: "Chọn Số Nhanh",
+            subtitle: "Chọn loại vé để nhận một bộ số ngẫu nhiên.",
+            select_game: "LOẠI VÉ",
             mega: "Mega 6/45",
             power: "Power 6/55",
             lotto: "Lotto 5/35",
-            targeting: "ĐANG NGẮM MỤC TIÊU...",
-            locked: "ĐÃ KHÓA MỤC TIÊU",
-            result: "KẾT QUẢ AI",
-            retry: "Re-scan",
-            save: "Save Ticket",
-            jackpot_chance: "Jackpot Chance: High"
+            spinning: "Đang chọn số...",
+            result: "Bộ số ngẫu nhiên",
+            retry: "Chọn lại",
+            save: "Lưu bộ số",
+            disclaimer: "Số được chọn ngẫu nhiên, không làm tăng khả năng trúng thưởng. Chơi có trách nhiệm, đủ 18 tuổi."
         }
     },
     en: {
@@ -161,15 +162,15 @@ const MASTER_TRANSLATIONS = {
             fortune: "Fortune", 
             dream: "Dream", 
             menu: "MENU", // Exception: English
-            aipick: "AI Sniper" 
+            aipick: "Quick Pick"
         },
         header: {
             homeTitle: "VinaLuck", 
-            homeSub: "Today's Fortune", // Exception: English
+            homeSub: "Today's Fortune",
             fortuneTitle: "Zodiac Selector", 
             fortuneSub: "Check Daily Luck",
             dreamTitle: "Dream Interpreter", 
-            dreamSub: "Decode Nightmares",
+            dreamSub: "What your dream may mean",
             menuTitle: "Menu", 
             menuSub: "Extras & Info"
         },
@@ -197,7 +198,7 @@ const MASTER_TRANSLATIONS = {
                 tob: "Birth Time",
                 unknownTime: "Unknown",
                 analyze: "Analyze Fate",
-                privacy: "Personal info is secure and not saved.",
+                privacy: "Your birth date is used only to cast the chart and is not stored. Your name never leaves this device.",
                 topics: {
                     money: "Money",
                     love: "Love",
@@ -217,8 +218,7 @@ const MASTER_TRANSLATIONS = {
                 select: "Select Zodiac...",
                 selectYear: "Select Birth Year...",
                 luckyItem: "Today's Lucky Item",
-                luckyColor: "Color: RED",
-                shop: "Shop Red Items"
+                luckyColor: "Color: RED"
             },
             market: {
                 gold: "SJC Gold",
@@ -230,22 +230,22 @@ const MASTER_TRANSLATIONS = {
                 vnIndex: "VN-Index",
                 hnxIndex: "HNX-Index"
             },
-            simulationHistory: "Simulation History",
+            simulationHistory: "Saved Picks",
             saved: "saved results",
             featuredPartner: "Featured Partner",
             partnerDesc: "Premium K-Beauty Platform.\nDiscover your glow today.",
             visitStore: "Visit Store",
-            recentTickets: "Recent Saved Picks!",
+            recentTickets: "Recently saved picks",
             viewAll: "View All",
-            noTickets: "No tickets saved yet. Try the AI Sniper now!",
-            trySim: "Try AI Sniper"
+            noTickets: "No picks saved yet.",
+            trySim: "Try a quick pick"
         },
         menu: {
-            history: "Simulation History",
+            history: "Saved Picks",
             terms: "Terms of Service",
             version: "Version",
-            noHistory: "No saved tickets found.",
-            deleteAll: "Delete All History"
+            noHistory: "No saved picks.",
+            deleteAll: "Delete all saved picks"
         },
         fortune: {
             selectTitle: "Choose your Zodiac",
@@ -287,23 +287,25 @@ const MASTER_TRANSLATIONS = {
             badOmen: "Bad Omen",
             direction: "Direction",
             bestTime: "Best Time",
-            advice: "Daily Advice",
+            advice: "Advice for today",
             boostLuck: "Boost your luck with today's color",
-            shopOn: "Shop on"
+            action: "Decode"
         },
+        common: { back: "Back", close: "Close", emotion: "Feeling in the dream", langKr: "Korean", langVn: "Vietnamese", langEn: "English" },
+        emotions: { fear: "Afraid", joy: "Happy", anxiety: "Worried", neutral: "Neutral", confused: "Strange" },
+        toast: { saved: "Pick saved.", cleared: "Saved picks cleared." },
         aiPick: {
-            title: "AI PICK", // Exception: English
-            subtitle: "Select a lottery type for AI target acquisition.",
-            select_game: "CHỌN CHẾ ĐỘ",
+            title: "Quick Pick",
+            subtitle: "Choose a game to get a random set of numbers.",
+            select_game: "GAME",
             mega: "Mega 6/45",
             power: "Power 6/55",
             lotto: "Lotto 5/35",
-            targeting: "Targeting...",
-            locked: "Target Locked",
-            result: "AI Result",
-            retry: "Re-scan",
-            save: "Save Ticket",
-            jackpot_chance: "Jackpot Chance: High"
+            spinning: "Picking numbers...",
+            result: "Random pick",
+            retry: "Pick again",
+            save: "Save pick",
+            disclaimer: "These numbers are random and do not improve your odds of winning. Play responsibly, 18+."
         }
     },
     kr: {
@@ -312,14 +314,14 @@ const MASTER_TRANSLATIONS = {
             fortune: "운세", 
             dream: "해몽", 
             menu: "MENU", // Exception: English
-            aipick: "AI 픽"
+            aipick: "빠른 선택"
         },
         header: {
             homeTitle: "VinaLuck", 
-            homeSub: "Today's Fortune", // Exception: English
+            homeSub: "오늘의 운세",
             fortuneTitle: "띠 선택", 
             fortuneSub: "일일 운세 확인",
-            dreamTitle: "AI 꿈 해몽사", 
+            dreamTitle: "꿈 해몽", 
             dreamSub: "악몽과 길몽 해석",
             menuTitle: "메뉴", 
             menuSub: "기타 정보"
@@ -348,7 +350,7 @@ const MASTER_TRANSLATIONS = {
                 tob: "태어난 시간",
                 unknownTime: "모름",
                 analyze: "운세 분석",
-                privacy: "개인 정보는 안전하며 저장되지 않습니다.",
+                privacy: "생년월일은 사주 계산에만 쓰이며 저장되지 않습니다. 이름은 기기 밖으로 나가지 않습니다.",
                 topics: {
                     money: "재물",
                     love: "연애",
@@ -368,8 +370,7 @@ const MASTER_TRANSLATIONS = {
                 select: "띠를 선택하세요...",
                 selectYear: "출생 연도 선택...",
                 luckyItem: "오늘의 행운 아이템",
-                luckyColor: "색상: 빨강",
-                shop: "빨간색 아이템 쇼핑"
+                luckyColor: "색상: 빨강"
             },
             market: {
                 gold: "SJC 금",
@@ -381,22 +382,22 @@ const MASTER_TRANSLATIONS = {
                 vnIndex: "VN-Index",
                 hnxIndex: "HNX-Index"
             },
-            simulationHistory: "시뮬레이션 기록",
+            simulationHistory: "저장한 번호",
             saved: "저장됨",
             featuredPartner: "추천 파트너",
             partnerDesc: "프리미엄 K-뷰티 플랫폼.\n당신의 빛나는 아름다움을 찾아보세요.",
             visitStore: "스토어 방문",
-            recentTickets: "최근 저장한 Pick!",
+            recentTickets: "최근 저장한 번호",
             viewAll: "모두 보기",
-            noTickets: "저장된 티켓이 없습니다. AI 픽을 시도해보세요!",
-            trySim: "AI 픽 시도하기"
+            noTickets: "저장한 번호가 없습니다.",
+            trySim: "빠른 선택 해보기"
         },
         menu: {
-            history: "시뮬레이션 기록",
+            history: "저장한 번호",
             terms: "이용 약관",
             version: "버전",
-            noHistory: "저장된 티켓이 없습니다.",
-            deleteAll: "모든 기록 삭제"
+            noHistory: "저장한 번호가 없습니다.",
+            deleteAll: "저장한 번호 모두 삭제"
         },
         fortune: {
             selectTitle: "당신의 띠를 선택하세요",
@@ -440,26 +441,43 @@ const MASTER_TRANSLATIONS = {
             bestTime: "최적의 시간",
             advice: "오늘의 조언",
             boostLuck: "오늘의 행운 색상으로 운을 높이세요",
-            shopOn: "쇼핑하기"
+            action: "해몽하기"
         },
+        common: { back: "뒤로", close: "닫기", emotion: "꿈에서 느낀 기분", langKr: "한국어", langVn: "베트남어", langEn: "영어" },
+        emotions: { fear: "무서움", joy: "기쁨", anxiety: "걱정", neutral: "보통", confused: "이상함" },
+        toast: { saved: "번호를 저장했습니다.", cleared: "저장한 번호를 모두 지웠습니다." },
         aiPick: {
-            title: "AI PICK", // Exception: English
-            subtitle: "AI가 목표를 조준할 복권 유형을 선택하세요.",
-            select_game: "모드 선택",
+            title: "빠른 번호 선택",
+            subtitle: "복권 종류를 고르면 무작위 번호를 뽑아 드립니다.",
+            select_game: "복권 종류",
             mega: "메가 6/45",
             power: "파워 6/55",
             lotto: "로또 5/35",
-            targeting: "목표 조준 중...",
-            locked: "조준 완료",
-            result: "AI 결과",
-            retry: "다시 하기",
-            save: "티켓 저장",
-            jackpot_chance: "잭팟 확률: 높음"
+            spinning: "번호 뽑는 중...",
+            result: "무작위 번호",
+            retry: "다시 뽑기",
+            save: "번호 저장",
+            disclaimer: "무작위로 뽑은 번호이며 당첨 확률을 높이지 않습니다. 만 18세 이상, 책임 있게 즐기세요."
         }
     }
 };
 
 export type GlobalTranslation = typeof MASTER_TRANSLATIONS['vn'];
+
+// A key missing from any language fails the build here instead of rendering blank.
+const _complete: Record<Language, GlobalTranslation> = MASTER_TRANSLATIONS;
+void _complete;
+
+const STORAGE_KEY = 'vina_lang';
+const HTML_LANG: Record<Language, string> = { vn: 'vi', en: 'en', kr: 'ko' };
+
+const readStoredLanguage = (): Language => {
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved === 'vn' || saved === 'en' || saved === 'kr') return saved;
+    } catch { /* storage unavailable */ }
+    return 'vn';
+};
 
 interface LanguageContextType {
     language: Language;
@@ -470,7 +488,12 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const [language, setLanguage] = useState<Language>('vn');
+    const [language, setLanguage] = useState<Language>(readStoredLanguage);
+
+    useEffect(() => {
+        document.documentElement.lang = HTML_LANG[language];
+        try { localStorage.setItem(STORAGE_KEY, language); } catch { /* storage unavailable */ }
+    }, [language]);
 
     return (
         <LanguageContext.Provider value={{ language, setLanguage, t: MASTER_TRANSLATIONS[language] }}>
