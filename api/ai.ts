@@ -1,5 +1,5 @@
 // POST /api/ai - AI readings. The API key (Claude or Gemini) is read from the server environment only.
-import { runAi } from '../server/ai';
+import { runAi } from '../server/ai.js';
 
 export async function POST(request: Request): Promise<Response> {
     const raw = await request.text();

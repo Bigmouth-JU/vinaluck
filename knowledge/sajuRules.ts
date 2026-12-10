@@ -3,7 +3,7 @@
 // so the model explains a chart we calculated instead of inventing one.
 // Source lineage and review status: 00_기획/02_사주_근거자료.md
 
-import type { TenGodGroup, TenGodKey, BranchRelation } from '../utils/bazi';
+import type { TenGodGroup, TenGodKey, BranchRelation } from '../utils/bazi.js';
 
 export type Lang = 'vn' | 'en' | 'kr';
 type L = Record<Lang, string>;

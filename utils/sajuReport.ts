@@ -4,11 +4,11 @@
 import {
     Chart, Pillar, BirthInput, computeChart, STEMS, BRANCHES, ZODIAC_IDS, stemElement, tenGodGroup, today,
     dailyReading, DailyReading, branchHourRange, elementNumbers, zodiacBranchOf, ELEMENT_KEYS,
-} from './bazi';
+} from './bazi.js';
 import {
     Lang, ELEMENT_NAMES, GROUP_NAMES, GROUP_MEANING, DAY_MASTER, STRENGTH_TEXT, ELEMENT_ADVICE, PERIOD_TEXT,
     RELATION_TEXT, HEALTH_TEXT, TOPIC_LEVEL_TEXT, LABELS, TEN_GOD_NAMES, topicGroup,
-} from '../knowledge/sajuRules';
+} from '../knowledge/sajuRules.js';
 
 export const pillarLabel = (p: Pillar, lang: Lang): string =>
     lang === 'kr'

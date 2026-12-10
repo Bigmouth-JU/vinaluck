@@ -7,7 +7,7 @@
 // Interpretation rules (ten gods, strength, useful element) follow the mainstream
 // Tử Bình school in a simplified, documented form. See 00_기획/02_사주_근거자료.md.
 
-import { jdFromDate, jdUT, sunLongitudeDeg, solveSunLongitude, solarToLunar, nowInTz, VN_TZ, LunarDate } from './astro';
+import { jdFromDate, jdUT, sunLongitudeDeg, solveSunLongitude, solarToLunar, nowInTz, VN_TZ, LunarDate } from './astro.js';
 
 export type ElementKey = 'moc' | 'hoa' | 'tho' | 'kim' | 'thuy';
 export const ELEMENT_KEYS: ElementKey[] = ['moc', 'hoa', 'tho', 'kim', 'thuy'];

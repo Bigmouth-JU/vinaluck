@@ -4,12 +4,12 @@
 // plus the matching rules from knowledge/ and is asked to explain them, not to invent a chart.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { computeChart, dailyReading, zodiacBranchOf, ZODIAC_IDS, tenGodGroup, today, stemElement } from '../utils/bazi';
-import { chartFacts, isValidDate } from '../utils/sajuReport';
+import { computeChart, dailyReading, zodiacBranchOf, ZODIAC_IDS, tenGodGroup, today, stemElement } from '../utils/bazi.js';
+import { chartFacts, isValidDate } from '../utils/sajuReport.js';
 import {
     Lang, DAY_MASTER, STRENGTH_TEXT, GROUP_MEANING, PERIOD_TEXT, ELEMENT_ADVICE, RELATION_TEXT, ELEMENT_NAMES, topicGroup,
-} from '../knowledge/sajuRules';
-import { findDream, dreamNumbers } from '../knowledge/dreamBook';
+} from '../knowledge/sajuRules.js';
+import { findDream, dreamNumbers } from '../knowledge/dreamBook.js';
 
 export interface AiResult {
     ok: boolean;

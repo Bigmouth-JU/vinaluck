@@ -1,5 +1,5 @@
 // GET /api/lotto - latest Vietlott results (cached at the edge for 5 minutes).
-import { getLotto } from '../server/lotto';
+import { getLotto } from '../server/lotto.js';
 
 export async function GET(): Promise<Response> {
     const payload = await getLotto();
