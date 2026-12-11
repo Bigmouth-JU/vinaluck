@@ -1,7 +1,10 @@
 // Live Vietlott results. Runs on the server (serverless function or the Vite dev server).
 // Source 1: the official result pages on vietlott.vn (numbers, draw id, date, jackpot).
 // Source 2: the open dataset github.com/vietvudanh/vietlott-data (numbers only, updated daily).
-// If the official page cannot be read, numbers still come from the dataset and the jackpot is null.
+// If the official page cannot be read (vietlott.vn refuses many cloud hosts), numbers come from
+// the dataset and the jackpot amount is read from a public results site:
+// Source 3: xskt.com.vn (current jackpot for all three games).
+// Source 4: minhngoc.net.vn (Mega 6/45 and Power 6/55 only).
 
 export type GameId = 'mega' | 'power' | 'lotto';
 
@@ -16,6 +19,8 @@ export interface DrawResult {
     jackpot: number | null;
     jackpot2: number | null;
     source: 'official' | 'dataset';
+    /** Where the jackpot amount came from, when it is not null. */
+    jackpotSource?: 'official' | 'xskt' | 'minhngoc';
 }
 
 export interface LottoPayload {
@@ -24,13 +29,13 @@ export interface LottoPayload {
     errors: string[];
 }
 
-const GAMES: Record<GameId, { page: string; dataset: string; main: number }> = {
-    mega: { page: '645', dataset: 'power645', main: 6 },
-    power: { page: '655', dataset: 'power655', main: 6 },
-    lotto: { page: '535', dataset: 'power535', main: 5 },
+const GAMES: Record<GameId, { page: string; dataset: string; main: number; xskt: string; minhngoc: string | null }> = {
+    mega: { page: '645', dataset: 'power645', main: 6, xskt: 'xsmega645', minhngoc: 'mega-6x45' },
+    power: { page: '655', dataset: 'power655', main: 6, xskt: 'xspower', minhngoc: 'power-6x55' },
+    lotto: { page: '535', dataset: 'power535', main: 5, xskt: 'xslotto-5-35', minhngoc: null },
 };
 
-const UA = 'Mozilla/5.0 (compatible; VinaLuck/1.0)';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const two = (n: number | string) => String(n).padStart(2, '0');
 const toVnd = (s: string) => parseInt(s.replace(/\./g, ''), 10);
 
@@ -38,7 +43,10 @@ async function fetchText(url: string, timeoutMs: number, headers: Record<string,
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-        const res = await fetch(url, { headers: { 'User-Agent': UA, ...headers }, signal: ctrl.signal });
+        const res = await fetch(url, {
+            headers: { 'User-Agent': UA, 'Accept': 'text/html,*/*;q=0.8', 'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.5', ...headers },
+            signal: ctrl.signal,
+        });
         if (!res.ok && res.status !== 206) throw new Error(`HTTP ${res.status}`);
         return await res.text();
     } finally {
@@ -70,7 +78,63 @@ export function parseOfficial(id: GameId, html: string): DrawResult {
         id, drawId: head[1], drawDate: head[2],
         numbers: balls.slice(0, main), bonus: balls[main] ?? null,
         jackpot, jackpot2, source: 'official',
+        ...(jackpot !== null ? { jackpotSource: 'official' as const } : {}),
     };
+}
+
+export interface JackpotAmounts { jackpot: number; jackpot2: number | null; }
+
+// Amounts on these sites use either separator (69,861,112,500 or 69.861.112.500).
+const toAmount = (s: string) => parseInt(s.replace(/[.,\s]/g, ''), 10);
+// A real jackpot is at least a few billion dong; anything smaller means the page layout changed.
+const plausible = (n: number, min: number) => Number.isFinite(n) && n >= min && n < 1e13;
+
+/** xskt.com.vn game page: "Jackpot Power 6/55 hiện tại: <strong>69,861,112,500 vnđ</strong>". */
+export function parseXskt(id: GameId, html: string): JackpotAmounts {
+    const cur = html.match(/Jackpot[^<]{0,40}hiện tại:\s*<strong>\s*([\d.,]+)/i);
+    if (!cur) throw new Error('unexpected page layout');
+    const jackpot = toAmount(cur[1]);
+    if (!plausible(jackpot, 1e9)) throw new Error('implausible amount');
+    let jackpot2: number | null = null;
+    if (id === 'power') {
+        const row = html.match(/<td>Jpot2<\/td>[\s\S]{0,1500}?<td>\s*([\d.,]{9,})\s*<\/td>\s*<\/tr>/i);
+        if (row && plausible(toAmount(row[1]), 1e9)) jackpot2 = toAmount(row[1]);
+    }
+    return { jackpot, jackpot2 };
+}
+
+/** minhngoc.net.vn game page: <b id="DT6X55_G_JACKPOT">69,861,112,500<sup ...>; the first match is the latest draw. */
+export function parseMinhngoc(id: GameId, html: string): JackpotAmounts {
+    const key = id === 'power' ? 'DT6X55' : 'DT6X45';
+    const m1 = html.match(new RegExp(`id="${key}_G_JACKPOT"[^>]*>\\s*([\\d.,]+)`));
+    if (!m1) throw new Error('unexpected page layout');
+    const jackpot = toAmount(m1[1]);
+    if (!plausible(jackpot, 1e9)) throw new Error('implausible amount');
+    let jackpot2: number | null = null;
+    if (id === 'power') {
+        const m2 = html.match(/id="DT6X55_G_JACKPOT2"[^>]*>\s*([\d.,]+)/);
+        if (m2 && plausible(toAmount(m2[1]), 1e9)) jackpot2 = toAmount(m2[1]);
+    }
+    return { jackpot, jackpot2 };
+}
+
+/** Jackpot amount from the public results sites, tried in order. Null when none can be read. */
+async function loadJackpot(id: GameId, errors: string[]): Promise<(JackpotAmounts & { from: 'xskt' | 'minhngoc' }) | null> {
+    const g = GAMES[id];
+    try {
+        const html = await fetchText(`https://xskt.com.vn/${g.xskt}`, 6000);
+        return { ...parseXskt(id, html), from: 'xskt' };
+    } catch (e: any) {
+        errors.push(`${id} xskt: ${e?.message ?? e}`);
+    }
+    if (!g.minhngoc) return null;
+    try {
+        const html = await fetchText(`https://www.minhngoc.net.vn/ket-qua-xo-so/dien-toan-vietlott/${g.minhngoc}.html`, 6000);
+        return { ...parseMinhngoc(id, html), from: 'minhngoc' };
+    } catch (e: any) {
+        errors.push(`${id} minhngoc: ${e?.message ?? e}`);
+    }
+    return null;
 }
 
 export function parseDataset(id: GameId, tail: string): DrawResult {
@@ -98,8 +162,11 @@ async function loadGame(id: GameId, errors: string[]): Promise<DrawResult | null
     if (dataset.status === 'rejected') errors.push(`${id} dataset: ${dataset.reason?.message ?? dataset.reason}`);
     const a = official.status === 'fulfilled' ? official.value : null;
     const b = dataset.status === 'fulfilled' ? dataset.value : null;
-    if (a && b) return Number(b.drawId) > Number(a.drawId) ? b : a;
-    return a ?? b;
+    const draw = a && b ? (Number(b.drawId) > Number(a.drawId) ? b : a) : (a ?? b);
+    if (!draw || draw.jackpot !== null) return draw;
+    const amounts = await loadJackpot(id, errors);
+    if (!amounts) return draw;
+    return { ...draw, jackpot: amounts.jackpot, jackpot2: amounts.jackpot2, jackpotSource: amounts.from };
 }
 
 let cache: { at: number; payload: LottoPayload } | null = null;
