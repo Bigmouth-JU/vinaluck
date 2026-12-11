@@ -18,7 +18,7 @@ export interface DrawResult {
     /** Jackpot (Jackpot 1 for Power 6/55) in VND, or null when unknown. */
     jackpot: number | null;
     jackpot2: number | null;
-    source: 'official' | 'dataset';
+    source: 'official' | 'dataset' | 'xskt';
     /** Where the jackpot amount came from, when it is not null. */
     jackpotSource?: 'official' | 'xskt' | 'minhngoc';
 }
@@ -118,12 +118,34 @@ export function parseMinhngoc(id: GameId, html: string): JackpotAmounts {
     return { jackpot, jackpot2 };
 }
 
+/**
+ * Latest Lotto 5/35 draw on the xskt.com.vn page. The game draws twice a day (13h, 21h) and the
+ * dataset is refreshed only every 12 hours, so this page is usually one draw ahead of it.
+ * Layout: <b>#01060 (21h)</b> inside a link ending in /ngay-10-12-2026, then
+ * <em>05 10 14 23 25 <span>02</span></em>. Draw ids match the official numbering for this game.
+ */
+export function parseXsktLottoDraw(html: string): Pick<DrawResult, 'drawId' | 'drawDate' | 'numbers' | 'bonus'> {
+    const m = html.match(/\/ngay-(\d{1,2})-(\d{1,2})-(\d{4})"[^>]*>\s*<b>#(\d{4,6})[^<]*<\/b>[\s\S]{0,200}?<em>\s*((?:\d{1,2}\s+){5})<span>\s*(\d{1,2})\s*<\/span>/);
+    if (!m) throw new Error('unexpected draw layout');
+    const numbers = m[5].trim().split(/\s+/).map(two);
+    const all = [...numbers, two(m[6])].map(Number);
+    if (numbers.length !== 5 || new Set(numbers).size !== 5 || all.some(n => n < 1 || n > 35)) throw new Error('implausible numbers');
+    return { drawId: m[4], drawDate: `${two(m[1])}/${two(m[2])}/${m[3]}`, numbers, bonus: two(m[6]) };
+}
+
+type XsktDraw = ReturnType<typeof parseXsktLottoDraw>;
+
 /** Jackpot amount from the public results sites, tried in order. Null when none can be read. */
-async function loadJackpot(id: GameId, errors: string[]): Promise<(JackpotAmounts & { from: 'xskt' | 'minhngoc' }) | null> {
+async function loadJackpot(id: GameId, errors: string[]): Promise<(JackpotAmounts & { from: 'xskt' | 'minhngoc'; draw?: XsktDraw }) | null> {
     const g = GAMES[id];
     try {
         const html = await fetchText(`https://xskt.com.vn/${g.xskt}`, 6000);
-        return { ...parseXskt(id, html), from: 'xskt' };
+        const amounts = parseXskt(id, html);
+        let draw: XsktDraw | undefined;
+        if (id === 'lotto') {
+            try { draw = parseXsktLottoDraw(html); } catch (e: any) { errors.push(`lotto xskt draw: ${e?.message ?? e}`); }
+        }
+        return { ...amounts, from: 'xskt', draw };
     } catch (e: any) {
         errors.push(`${id} xskt: ${e?.message ?? e}`);
     }
@@ -166,7 +188,11 @@ async function loadGame(id: GameId, errors: string[]): Promise<DrawResult | null
     if (!draw || draw.jackpot !== null) return draw;
     const amounts = await loadJackpot(id, errors);
     if (!amounts) return draw;
-    return { ...draw, jackpot: amounts.jackpot, jackpot2: amounts.jackpot2, jackpotSource: amounts.from };
+    const withJackpot = { ...draw, jackpot: amounts.jackpot, jackpot2: amounts.jackpot2, jackpotSource: amounts.from };
+    // Only a draw that directly follows ours is accepted, so a misread id cannot replace good data.
+    const ahead = amounts.draw ? Number(amounts.draw.drawId) - Number(draw.drawId) : 0;
+    if (amounts.draw && ahead >= 1 && ahead <= 3) return { ...withJackpot, ...amounts.draw, source: 'xskt' };
+    return withJackpot;
 }
 
 let cache: { at: number; payload: LottoPayload } | null = null;

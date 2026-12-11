@@ -16,7 +16,7 @@ export interface LottoResult {
     jackpotValue: number | null;
     winningNumbers: string[];
     bonusNumber?: string | null;
-    source: 'official' | 'dataset' | 'saved';
+    source: 'official' | 'dataset' | 'xskt' | 'saved';
     theme: {
         bg: string;
         text: string;
@@ -58,7 +58,7 @@ const two = (n: number | string) => String(n).padStart(2, '0');
 export const formatVnd = (value: number | null): string =>
     value === null || !Number.isFinite(value) ? '' : `${value.toLocaleString('de-DE')} VNĐ`;
 
-interface RawDraw { id: GameId; drawId: string; drawDate: string; numbers: string[]; bonus: string | null; jackpot: number | null; source: 'official' | 'dataset'; }
+interface RawDraw { id: GameId; drawId: string; drawDate: string; numbers: string[]; bonus: string | null; jackpot: number | null; source: 'official' | 'dataset' | 'xskt'; }
 
 const toResult = (d: RawDraw): LottoResult => ({
     id: d.id,
